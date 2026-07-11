@@ -2,15 +2,13 @@
 // Determine if we're in production mode.
 const isProduction = process.env.NODE_ENV === 'production';
 
-// Production hits the verified custom domain; dev falls back to localhost.
-const API_BASE_URL = isProduction
-  ? 'https://api.findameetingspot.com/api'
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8081/api');
+// Env-driven API URL; prod domain is a safe fallback, localhost for dev.
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (isProduction ? 'https://api.findameetingspot.com/api' : 'http://localhost:8081/api');
 
 // Base URL without the /api suffix (health check, etc.).
-const BASE_URL = isProduction
-  ? 'https://api.findameetingspot.com'
-  : (process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:8081');
+const BASE_URL = API_BASE_URL.replace(/\/api$/, '');
 
 export const API_ENDPOINTS = {
   // Health
