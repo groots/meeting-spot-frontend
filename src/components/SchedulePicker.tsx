@@ -4,8 +4,8 @@
 // MeetingSpotResults. Rendered once a place is locked (completed + selectedPlace).
 //
 //   OWNER mode  → the owner picks a time; the invitee is read-only.
-//   MUTUAL mode → both propose a time with "Your/Their proposed time" chips and a
-//                 "Waiting…"/"You both agreed" state, mirroring place selection.
+//   MUTUAL mode → both propose a time; their proposal is a callout with
+//                 "Agree to this time" to lock matching times immediately.
 //
 // Once `meetingTime` is set, the picker shows "Add to Calendar": a Google
 // Calendar button (built locally), a Download .ics (server `ics` is the source
@@ -124,9 +124,10 @@ export default function SchedulePicker({
       <Alert variant="success" title={`Meeting time: ${formatWhen(meetingTime)}`}>
         <p className="mb-3">
           {isMutual
-            ? 'You both agreed on this time. Add it to your calendar:'
-            : 'Your meeting time is set. Add it to your calendar:'}
+            ? 'You both agreed on this time. A confirmation with an add-to-calendar link was sent to both of you.'
+            : 'Your meeting time is set. A confirmation with an add-to-calendar link was sent to both of you.'}
         </p>
+        <p className="mb-3 text-foreground/80">Or add it here:</p>
         <div className="flex flex-wrap gap-3">
           <a
             href={googleUrl}
@@ -206,15 +207,17 @@ export default function SchedulePicker({
                 {formatWhen(theirTimeChoice)}
               </p>
               {!sameMinute(myTimeChoice, theirTimeChoice) && (
-                <div className="mt-3">
+                <div className="mt-3 flex flex-wrap items-center gap-3">
                   <Button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setValue(toLocalInputValue(new Date(theirTimeChoice)))}
+                    onClick={() => onPropose(theirTimeChoice)}
+                    disabled={proposing}
                   >
-                    Use their time
+                    {proposing ? 'Locking in…' : 'Agree to this time'}
                   </Button>
+                  <p className="text-sm text-foreground/70">
+                    This locks the meeting for both of you.
+                  </p>
                 </div>
               )}
             </Alert>
