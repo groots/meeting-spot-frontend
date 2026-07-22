@@ -179,11 +179,15 @@ export default function SchedulePicker({
       <h3 className="text-lg font-semibold mb-2">Pick a time</h3>
 
       {readOnly ? (
-        <p className="text-muted-foreground">
-          {theirTimeChoice
-            ? `The organizer proposed ${formatWhen(theirTimeChoice)}.`
-            : 'The organizer will choose the meeting time.'}
-        </p>
+        theirTimeChoice ? (
+          <Alert variant="info" title="The organizer proposed a time" className="mt-2">
+            <p className="text-xl font-semibold text-foreground tracking-tight">
+              {formatWhen(theirTimeChoice)}
+            </p>
+          </Alert>
+        ) : (
+          <p className="text-muted-foreground">The organizer will choose the meeting time.</p>
+        )
       ) : (
         <>
           <p className="text-muted-foreground mb-4">
@@ -192,18 +196,38 @@ export default function SchedulePicker({
               : 'Choose the meeting time to finalize your plan.'}
           </p>
 
-          {isMutual && (myTimeChoice || theirTimeChoice) && (
-            <div className="flex flex-wrap gap-2 mb-4">
-              {myTimeChoice && (
-                <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-primary/15 text-primary">
-                  Your proposed time: {formatWhen(myTimeChoice)}
-                </span>
+          {isMutual && theirTimeChoice && (
+            <Alert
+              variant="info"
+              title="They proposed a time"
+              className="mb-4"
+            >
+              <p className="text-xl font-semibold text-foreground tracking-tight">
+                {formatWhen(theirTimeChoice)}
+              </p>
+              {!sameMinute(myTimeChoice, theirTimeChoice) && (
+                <div className="mt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setValue(toLocalInputValue(new Date(theirTimeChoice)))}
+                  >
+                    Use their time
+                  </Button>
+                </div>
               )}
-              {theirTimeChoice && (
-                <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-info/15 text-info">
-                  Their proposed time: {formatWhen(theirTimeChoice)}
-                </span>
-              )}
+            </Alert>
+          )}
+
+          {isMutual && myTimeChoice && (
+            <div className="mb-4 rounded-lg border border-primary/25 bg-primary/10 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-1">
+                Your proposed time
+              </p>
+              <p className="text-base font-semibold text-foreground">
+                {formatWhen(myTimeChoice)}
+              </p>
             </div>
           )}
 
