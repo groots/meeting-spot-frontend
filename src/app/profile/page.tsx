@@ -15,6 +15,10 @@ export default function ProfilePage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isConnectingCalendar, setIsConnectingCalendar] = useState(false);
+  const [isDisconnectingCalendar, setIsDisconnectingCalendar] = useState(false);
+  const [calendarMessage, setCalendarMessage] = useState<string | null>(null);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState(false);
@@ -37,6 +41,63 @@ export default function ProfilePage() {
       setLastName(user.last_name || '');
     }
   }, [user]);
+
+  // Surface Google Calendar OAuth redirect result (?calendar=connected|error|denied)
+  useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get('calendar');
+    if (!status) return;
+    if (status === 'connected') {
+      setCalendarMessage('Google Calendar connected. Open times can now be suggested for meetings.');
+      setCalendarError(null);
+      void refreshUserProfile();
+    } else if (status === 'denied') {
+      setCalendarError('Google Calendar access was denied.');
+    } else {
+      setCalendarError('Could not connect Google Calendar. Try again.');
+    }
+    router.replace('/profile', { scroll: false });
+  }, [refreshUserProfile, router]);
+
+  const handleConnectCalendar = async () => {
+    if (!token) return;
+    setIsConnectingCalendar(true);
+    setCalendarError(null);
+    try {
+      const response = await fetch(API_ENDPOINTS.googleCalendarConnect, {
+        headers: { ...API_HEADERS, Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (!response.ok || !data.authorize_url) {
+        throw new Error(data.error || data.message || 'Failed to start Google Calendar connect');
+      }
+      window.location.href = data.authorize_url;
+    } catch (error) {
+      setCalendarError(error instanceof Error ? error.message : 'Could not connect calendar');
+      setIsConnectingCalendar(false);
+    }
+  };
+
+  const handleDisconnectCalendar = async () => {
+    if (!token) return;
+    setIsDisconnectingCalendar(true);
+    setCalendarError(null);
+    try {
+      const response = await fetch(API_ENDPOINTS.googleCalendarDisconnect, {
+        method: 'DELETE',
+        headers: { ...API_HEADERS, Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || data.message || 'Failed to disconnect calendar');
+      }
+      setCalendarMessage('Google Calendar disconnected.');
+      await refreshUserProfile();
+    } catch (error) {
+      setCalendarError(error instanceof Error ? error.message : 'Could not disconnect calendar');
+    } finally {
+      setIsDisconnectingCalendar(false);
+    }
+  };
 
   const handleDeleteAccount = async () => {
     setIsDeleting(true);
@@ -253,6 +314,49 @@ export default function ProfilePage() {
                     </div>
                   </div>
                 )}
+
+                <div className="pt-6 border-t border-border">
+                  <h3 className="text-lg font-medium text-foreground">Calendar</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Connect Google Calendar to suggest open meeting times (free/busy only — event
+                    details stay private).
+                  </p>
+                  {calendarMessage && (
+                    <div className="mt-3 p-2 bg-success/10 text-success text-sm rounded-lg border border-success/20">
+                      {calendarMessage}
+                    </div>
+                  )}
+                  {calendarError && (
+                    <div className="mt-3 p-2 bg-error/10 text-error text-sm rounded-lg border border-error/20">
+                      {calendarError}
+                    </div>
+                  )}
+                  <div className="mt-4 space-y-3">
+                    {user.google_calendar_connected ? (
+                      <>
+                        <p className="text-sm text-foreground">
+                          Status:{' '}
+                          <span className="font-medium text-success">Connected</span>
+                        </p>
+                        <button
+                          onClick={handleDisconnectCalendar}
+                          disabled={isDisconnectingCalendar}
+                          className="w-full inline-flex justify-center py-2 px-4 border border-border rounded-md shadow-sm text-sm font-medium text-foreground bg-surface hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring transition-colors disabled:opacity-50"
+                        >
+                          {isDisconnectingCalendar ? 'Disconnecting…' : 'Disconnect Google Calendar'}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={handleConnectCalendar}
+                        disabled={isConnectingCalendar}
+                        className="w-full inline-flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-primary-foreground bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring transition-colors disabled:opacity-50"
+                      >
+                        {isConnectingCalendar ? 'Redirecting…' : 'Connect Google Calendar'}
+                      </button>
+                    )}
+                  </div>
+                </div>
 
                 <div className="pt-6 border-t border-border">
                   <h3 className="text-lg font-medium text-foreground">Account Actions</h3>

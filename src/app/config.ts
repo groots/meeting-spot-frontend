@@ -26,6 +26,8 @@ export const API_ENDPOINTS = {
   meetingRequestSendDirections: (id: string) =>
     `${API_BASE_URL}/v1/meeting-requests/${id}/send-directions`,
   meetingRequestSchedule: (id: string) => `${API_BASE_URL}/v1/meeting-requests/${id}/schedule`,
+  meetingRequestAvailability: (id: string) =>
+    `${API_BASE_URL}/v1/meeting-requests/${id}/availability`,
   meetingRequestCalendar: (id: string) => `${API_BASE_URL}/v1/meeting-requests/${id}/calendar`,
   meetingRequestSendCalendar: (id: string) =>
     `${API_BASE_URL}/v1/meeting-requests/${id}/send-calendar`,
@@ -44,6 +46,9 @@ export const API_ENDPOINTS = {
   // Social auth (only the callbacks that have backend routes)
   googleCallback: `${API_BASE_URL}/v1/auth/google/callback`,
   facebookCallback: `${API_BASE_URL}/v1/auth/facebook/callback`,
+  googleCalendarConnect: `${API_BASE_URL}/v1/auth/google/calendar/connect`,
+  googleCalendarStatus: `${API_BASE_URL}/v1/auth/google/calendar`,
+  googleCalendarDisconnect: `${API_BASE_URL}/v1/auth/google/calendar`,
 
   // Contacts
   contacts: `${API_BASE_URL}/v1/contacts`,

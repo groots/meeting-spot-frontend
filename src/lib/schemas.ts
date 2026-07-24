@@ -178,3 +178,26 @@ export type CalendarLinks = z.infer<typeof calendarLinksSchema>;
 
 export const parseCalendarLinks = (data: unknown): CalendarLinks =>
   parseOrThrow(calendarLinksSchema, data, 'calendar links');
+
+// GET /:id/availability — open slots from FreeBusy. Never includes busy details.
+export const availabilitySlotSchema = z.object({
+  start: z.string(),
+  end: z.string(),
+});
+
+export const availabilityResponseSchema = z
+  .object({
+    slots: z.array(availabilitySlotSchema),
+    my_connected: z.boolean(),
+    their_connected: z.boolean(),
+    partial: z.boolean(),
+    window_start: z.string(),
+    window_end: z.string(),
+  })
+  .passthrough();
+
+export type AvailabilityResponse = z.infer<typeof availabilityResponseSchema>;
+export type AvailabilitySlot = z.infer<typeof availabilitySlotSchema>;
+
+export const parseAvailabilityResponse = (data: unknown): AvailabilityResponse =>
+  parseOrThrow(availabilityResponseSchema, data, 'availability response');

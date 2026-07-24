@@ -7,17 +7,20 @@
 //   MUTUAL mode → both propose a time; their proposal is a callout with
 //                 "Agree to this time" to lock matching times immediately.
 //
+// When getAvailability is provided, open slots from Google FreeBusy are shown
+// above the manual picker (Phase 1: organizer calendar; intersection later).
+//
 // Once `meetingTime` is set, the picker shows "Add to Calendar": a Google
 // Calendar button (built locally), a Download .ics (server `ics` is the source
 // of truth, fetched via getCalendarLinks), and an optional Text/email control.
 //
 // PRIVACY: only the public venue (name + address) is ever put into a calendar
 // event; this component never touches anyone's home address or coordinates.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { buildGoogleCalendarUrl, downloadIcs } from '@/utils/calendar';
-import type { MeetingSpot, CalendarLinks } from '@/lib/schemas';
+import type { MeetingSpot, CalendarLinks, AvailabilityResponse } from '@/lib/schemas';
 
 interface SchedulePickerProps {
   selectionMode?: string | null;
@@ -32,6 +35,9 @@ interface SchedulePickerProps {
   // Record a proposal (page handles the API call + refetch with correct auth).
   onPropose: (meetingTimeIso: string) => Promise<void>;
   proposing?: boolean;
+  // Optional FreeBusy open slots (page supplies auth: Bearer or invite token).
+  getAvailability?: () => Promise<AvailabilityResponse>;
+  calendarConnectHref?: string;
   // Fetch the server's calendar artifacts (google_url + ics) for the .ics download.
   getCalendarLinks?: () => Promise<CalendarLinks>;
   onSendCalendar?: () => void;
@@ -73,6 +79,8 @@ export default function SchedulePicker({
   durationMin,
   onPropose,
   proposing = false,
+  getAvailability,
+  calendarConnectHref = '/profile',
   getCalendarLinks,
   onSendCalendar,
   sendState = 'idle',
@@ -83,8 +91,33 @@ export default function SchedulePicker({
 
   const [value, setValue] = useState('');
   const [icsState, setIcsState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
+  const [availabilityState, setAvailabilityState] = useState<'idle' | 'loading' | 'error'>('idle');
 
   const minValue = toLocalInputValue(new Date());
+
+  useEffect(() => {
+    if (locked || readOnly || !getAvailability) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        setAvailabilityState('loading');
+        const data = await getAvailability();
+        if (!cancelled) {
+          setAvailability(data);
+          setAvailabilityState('idle');
+        }
+      } catch {
+        if (!cancelled) {
+          setAvailability(null);
+          setAvailabilityState('error');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [locked, readOnly, getAvailability]);
 
   const handlePropose = async () => {
     if (!value) return;
@@ -196,6 +229,59 @@ export default function SchedulePicker({
               ? 'Propose a time. It locks in once you both propose the same one.'
               : 'Choose the meeting time to finalize your plan.'}
           </p>
+
+          {getAvailability && (
+            <div className="mb-5">
+              {availabilityState === 'loading' && (
+                <p className="text-sm text-muted-foreground">Checking open times…</p>
+              )}
+              {availabilityState === 'error' && (
+                <p className="text-sm text-muted-foreground mb-2">
+                  Couldn&apos;t load calendar availability. You can still pick a time below.
+                </p>
+              )}
+              {availability && !availability.my_connected && isOwner && (
+                <Alert variant="neutral" title="Connect Google Calendar" className="mb-3">
+                  <p className="mb-3">
+                    Connect your calendar to see open times that work for you (and later, both of
+                    you).
+                  </p>
+                  <a
+                    href={calendarConnectHref}
+                    className="inline-flex items-center px-3 py-2 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary-hover transition-colors"
+                  >
+                    Connect in Profile
+                  </a>
+                </Alert>
+              )}
+              {availability && availability.slots.length > 0 && (
+                <div className="mb-2">
+                  <p className="text-sm font-medium text-foreground mb-2">
+                    {availability.partial
+                      ? 'Open times on your calendar'
+                      : 'Times that work for both of you'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {availability.slots.map((slot) => (
+                      <Button
+                        key={slot.start}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={proposing}
+                        onClick={() => onPropose(slot.start)}
+                      >
+                        {formatWhen(slot.start)}
+                      </Button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Or pick a different time below.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {isMutual && theirTimeChoice && (
             <Alert

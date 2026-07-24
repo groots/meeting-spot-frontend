@@ -14,9 +14,11 @@ import RefineControl, { type RefineParams } from '@/components/RefineControl';
 import {
   parseMeetingOwner,
   parseCalendarLinks,
+  parseAvailabilityResponse,
   type MeetingOwner,
   type MeetingSpot,
   type CalendarLinks,
+  type AvailabilityResponse,
 } from '@/lib/schemas';
 
 // Identify a venue across the suggestions/selected place. Prefer place_id; fall
@@ -262,6 +264,14 @@ export default function MeetingDetailPage() {
     return parseCalendarLinks(await response.json());
   }, [id, token]);
 
+  const getAvailability = useCallback(async (): Promise<AvailabilityResponse> => {
+    const response = await fetch(API_ENDPOINTS.meetingRequestAvailability(id), {
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) throw new Error(`Failed to load availability: ${response.status}`);
+    return parseAvailabilityResponse(await response.json());
+  }, [id, token]);
+
   const handleSendCalendar = async () => {
     if (!token) return;
     try {
@@ -420,6 +430,7 @@ export default function MeetingDetailPage() {
                     durationMin={meetingRequest.meeting_duration_min}
                     onPropose={handleProposeTime}
                     proposing={proposingTime}
+                    getAvailability={getAvailability}
                     getCalendarLinks={getCalendarLinks}
                     onSendCalendar={handleSendCalendar}
                     sendState={calSendState}

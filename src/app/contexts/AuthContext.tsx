@@ -32,6 +32,7 @@ interface User {
   is_oauth_user: boolean;
   is_premium: boolean;
   email_verified: boolean;
+  google_calendar_connected?: boolean;
   subscription?: Subscription;
 }
 

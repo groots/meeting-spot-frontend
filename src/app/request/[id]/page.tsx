@@ -10,9 +10,11 @@ import {
   parseMeetingResults,
   parseMeetingStatus,
   parseCalendarLinks,
+  parseAvailabilityResponse,
   type MeetingResults,
   type MeetingSpot,
   type CalendarLinks,
+  type AvailabilityResponse,
 } from '@/lib/schemas';
 
 export default function RequestPage() {
@@ -216,6 +218,14 @@ export default function RequestPage() {
     return parseCalendarLinks(await response.json());
   }, [requestId, tokenParam]);
 
+  const getAvailability = useCallback(async (): Promise<AvailabilityResponse> => {
+    const response = await fetch(
+      API_ENDPOINTS.meetingRequestAvailability(requestId) + tokenParam
+    );
+    if (!response.ok) throw new Error(`Failed to load availability: ${response.status}`);
+    return parseAvailabilityResponse(await response.json());
+  }, [requestId, tokenParam]);
+
   const handleSendCalendar = async () => {
     if (!token || !requestId) return;
     try {
@@ -357,6 +367,7 @@ export default function RequestPage() {
               durationMin={results.meeting_duration_min}
               onPropose={handleProposeTime}
               proposing={proposingTime}
+              getAvailability={token ? getAvailability : undefined}
               getCalendarLinks={getCalendarLinks}
               onSendCalendar={token ? handleSendCalendar : undefined}
               sendState={calSendState}
