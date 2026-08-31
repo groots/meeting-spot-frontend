@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { buildDirectionsUrl } from '@/utils/directions';
+import OpeningHours from '@/components/OpeningHours';
 import type { MeetingSpot } from '@/lib/schemas';
 
 // Identify a venue across the suggestions/choices. Prefer place_id; fall back to
@@ -176,6 +177,8 @@ export default function MeetingSpotResults({
                   </span>
                 </div>
               )}
+
+              <OpeningHours hours={spot.opening_hours} className="mb-6 -mt-2 text-center" />
 
               <div className="flex space-x-4">
                 {canSelect && !isFinalSelected ? (

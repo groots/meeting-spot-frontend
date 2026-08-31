@@ -25,6 +25,15 @@ export const meetingSpotSchema = z
     // the owner is premium and the re-rank ran; null when a leg is unreachable.
     travel_time_a_sec: z.number().nullish(),
     travel_time_b_sec: z.number().nullish(),
+    // Weekly opening hours from Google Place Details (enriched server-side).
+    // `weekday_text` drives the expandable per-card hours display.
+    opening_hours: z
+      .object({
+        open_now: z.boolean().nullish(),
+        weekday_text: z.array(z.string()).nullish(),
+        periods: z.array(z.any()).nullish(),
+      })
+      .nullish(),
   })
   .passthrough();
 
@@ -81,6 +90,7 @@ export const meetingOwnerSchema = z
     user_b_contact: z.string().nullish(),
     user_b_contact_type: z.string().nullish(),
     location_type: z.string().nullish(),
+    preferred_time_of_day: z.string().nullish(),
     selected_place_details: meetingSpotSchema.nullish(),
     suggested_options: z
       .array(meetingSpotSchema)

@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/alert';
 import { buildDirectionsUrl } from '@/utils/directions';
 import SchedulePicker from '@/components/SchedulePicker';
 import RefineControl, { type RefineParams } from '@/components/RefineControl';
+import OpeningHours from '@/components/OpeningHours';
 import {
   parseMeetingOwner,
   parseCalendarLinks,
@@ -467,6 +468,7 @@ export default function MeetingDetailPage() {
                 <div className="mb-6">
                   <RefineControl
                     currentLocationType={meetingRequest.location_type}
+                    currentTimeOfDay={meetingRequest.preferred_time_of_day}
                     onRefine={handleRefine}
                     refining={refining}
                     premiumRequired={refinePremiumRequired}
@@ -495,6 +497,7 @@ export default function MeetingDetailPage() {
                         <div>
                           <h3 className="font-bold text-foreground">{place.name}</h3>
                           <p className="text-muted-foreground">{place.address}</p>
+                          <OpeningHours hours={place.opening_hours} className="mt-1" />
                           {(place.travel_time_a_sec != null || place.travel_time_b_sec != null) && (
                             <div className="flex flex-wrap gap-2 mt-2">
                               <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-primary/10 text-primary">

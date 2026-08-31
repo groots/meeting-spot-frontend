@@ -42,6 +42,14 @@ export const FOOD_SUBCATEGORIES = [
   "Other"
 ];
 
+// Time-of-day windows the backend understands ('' = no preference / Any).
+export const TIME_OF_DAY_OPTIONS: Array<{ value: '' | 'morning' | 'afternoon' | 'evening'; label: string }> = [
+  { value: '', label: 'Any time' },
+  { value: 'morning', label: 'Morning' },
+  { value: 'afternoon', label: 'Afternoon' },
+  { value: 'evening', label: 'Evening' },
+];
+
 export interface CreateRequestFormProps {
   onSubmit: (data: {
     address_a: string;
@@ -49,6 +57,7 @@ export interface CreateRequestFormProps {
     contact_method: string;
     contact_info: string;
     selection_mode: 'owner' | 'mutual';
+    time_of_day: '' | 'morning' | 'afternoon' | 'evening';
     address_a_lat?: number;
     address_a_lon?: number;
   }) => Promise<void>;
@@ -61,6 +70,7 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
   const [addressInput, setAddressInput] = useState('');
   const [category, setCategory] = useState(Object.keys(PLACE_CATEGORIES)[0]);
   const [subcategory, setSubcategory] = useState(FOOD_SUBCATEGORIES[0]);
+  const [timeOfDay, setTimeOfDay] = useState<'' | 'morning' | 'afternoon' | 'evening'>('');
   const [contactMethod, setContactMethod] = useState('EMAIL');
   const [contactInfo, setContactInfo] = useState('');
   const [selectionMode, setSelectionMode] = useState<'owner' | 'mutual'>('owner');
@@ -133,6 +143,7 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
         contact_method: contactMethod,
         contact_info: contactInfo,
         selection_mode: selectionMode,
+        time_of_day: timeOfDay,
         address_a_lat: coords.lat,
         address_a_lon: coords.lon
       });
@@ -290,6 +301,30 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
                 </select>
               </div>
             )}
+
+            <div className="space-y-2 mt-6">
+              <Label>What time of day will you meet?</Label>
+              <p className="text-sm text-muted-foreground">
+                We&apos;ll only suggest places open during this part of the day.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {TIME_OF_DAY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value || 'any'}
+                    type="button"
+                    onClick={() => setTimeOfDay(opt.value)}
+                    disabled={isLoading}
+                    className={`rounded-full border px-3 py-1.5 text-sm transition-colors disabled:opacity-50 ${
+                      timeOfDay === opt.value
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border text-foreground hover:border-primary/50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="space-y-2 mt-6">
               <Label>Who decides the spot?</Label>

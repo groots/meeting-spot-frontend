@@ -16,6 +16,7 @@ export default function CreatePage() {
     contact_method: string;
     contact_info: string;
     selection_mode: 'owner' | 'mutual';
+    time_of_day: '' | 'morning' | 'afternoon' | 'evening';
     address_a_lat?: number;
     address_a_lon?: number;
   }) => {
@@ -41,6 +42,11 @@ export default function CreatePage() {
       user_b_contact: data.contact_info,
       selection_mode: data.selection_mode,
     };
+
+    // Only send a time-of-day preference when the user picked one (Any = omit).
+    if (data.time_of_day) {
+      Object.assign(requestData, { time_of_day: data.time_of_day });
+    }
 
     // Add coordinates if available
     if (data.address_a_lat !== undefined && data.address_a_lon !== undefined) {
