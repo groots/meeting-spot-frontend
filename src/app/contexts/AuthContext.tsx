@@ -18,7 +18,7 @@ interface Subscription {
   updated_at: string;
 }
 
-interface User {
+export interface User {
   id: string;
   email: string;
   username?: string;
@@ -51,8 +51,14 @@ interface AuthState {
 }
 
 interface AuthContextType extends AuthState {
-  login: (email: string, password: string, remember?: boolean) => Promise<void>;
-  register: (email: string, password: string, fields?: RegisterFields) => Promise<void>;
+  login: (email: string, password: string, remember?: boolean, redirectTo?: string) => Promise<void>;
+  register: (
+    email: string,
+    password: string,
+    fields?: RegisterFields,
+    redirectTo?: string
+  ) => Promise<void>;
+  completeSocialLogin: (token: string, user: User, remember?: boolean, redirectTo?: string) => void;
   logout: () => void;
   refreshUserProfile: () => Promise<void>;
 }
@@ -70,9 +76,15 @@ function getStoredToken(): string | null {
 }
 
 function storeToken(token: string, remember: boolean) {
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
   const storage = remember ? localStorage : sessionStorage;
   storage.setItem(TOKEN_KEY, token);
-  if (remember) localStorage.setItem(REMEMBER_KEY, 'true');
+  if (remember) {
+    localStorage.setItem(REMEMBER_KEY, 'true');
+  } else {
+    localStorage.removeItem(REMEMBER_KEY);
+  }
 }
 
 // Persist a refreshed token into whichever storage already had one.
@@ -175,7 +187,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const login = async (email: string, password: string, remember = false) => {
+  const login = async (
+    email: string,
+    password: string,
+    remember = false,
+    redirectTo = '/dashboard'
+  ) => {
     setAuthState((prev) => ({ ...prev, error: null }));
     const response = await fetch(API_ENDPOINTS.login, {
       method: 'POST',
@@ -199,10 +216,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const token: string = data.access_token;
     storeToken(token, remember);
     setAuthState({ user: data.user, token, loading: false, error: null });
-    router.push('/dashboard');
+    router.push(redirectTo);
   };
 
-  const register = async (email: string, password: string, fields: RegisterFields = {}) => {
+  const completeSocialLogin = (
+    token: string,
+    user: User,
+    remember = true,
+    redirectTo = '/dashboard'
+  ) => {
+    storeToken(token, remember);
+    setAuthState({ user, token, loading: false, error: null });
+    router.push(redirectTo);
+  };
+
+  const register = async (
+    email: string,
+    password: string,
+    fields: RegisterFields = {},
+    redirectTo = '/dashboard'
+  ) => {
     setAuthState((prev) => ({ ...prev, error: null }));
 
     // Derive a username from the email local-part if none was provided.
@@ -240,7 +273,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Auto-login after a successful registration (remember by default).
-    await login(email, password, true);
+    await login(email, password, true, redirectTo);
   };
 
   const logout = () => {
@@ -272,6 +305,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     error: authState.error,
     login,
     register,
+    completeSocialLogin,
     logout,
     refreshUserProfile,
   };

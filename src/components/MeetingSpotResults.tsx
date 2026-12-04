@@ -20,6 +20,9 @@ const formatTravelTime = (seconds: number | null | undefined): string | null => 
 
 interface MeetingSpotResultsProps {
   spots: MeetingSpot[];
+  // True when viewing as the organizer (User A); false when viewing as the invitee (User B).
+  // Determines which travel_time_*_sec field maps to "You" vs "Them".
+  isOwner?: boolean;
   // Collaborative-selection props (all optional → component stays read-only by
   // default, preserving the legacy invitee experience for OWNER mode).
   selectionMode?: string | null;
@@ -36,6 +39,7 @@ interface MeetingSpotResultsProps {
 
 export default function MeetingSpotResults({
   spots,
+  isOwner = false,
   selectionMode,
   myChoice,
   theirChoice,
@@ -46,9 +50,23 @@ export default function MeetingSpotResults({
   onSendDirections,
   smsState = 'idle',
 }: MeetingSpotResultsProps) {
-  const handleOpenInMaps = (address: string) => {
-    const encodedAddress = encodeURIComponent(address);
-    window.open(`https://www.google.com/maps/search/?api=1&query=${encodedAddress}`, '_blank');
+  const handleOpenInMaps = (spot: MeetingSpot) => {
+    const query = encodeURIComponent(
+      spot.address ? `${spot.name}, ${spot.address}` : spot.name
+    );
+    const url = spot.place_id
+      ? `https://www.google.com/maps/search/?api=1&query=${query}&query_place_id=${encodeURIComponent(spot.place_id)}`
+      : `https://www.google.com/maps/search/?api=1&query=${query}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleGetDirections = (spot: MeetingSpot) => {
+    const url = buildDirectionsUrl(spot);
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } else {
+      handleOpenInMaps(spot);
+    }
   };
 
   const isMutual = selectionMode === 'mutual';
@@ -115,6 +133,11 @@ export default function MeetingSpotResults({
           Pick the place you want. It locks in once you both pick the same one.
         </p>
       )}
+      {!isMutual && !isOwner && !completed && (
+        <p className="text-muted-foreground text-center mb-6">
+          Waiting for the organizer to choose the final spot — this page updates automatically.
+        </p>
+      )}
 
       <div className="space-y-6">
         {spots.map((spot, index) => {
@@ -170,10 +193,14 @@ export default function MeetingSpotResults({
               {(spot.travel_time_a_sec != null || spot.travel_time_b_sec != null) && (
                 <div className="flex flex-wrap justify-center gap-2 mb-6 -mt-2">
                   <span className="inline-flex px-2.5 py-1 text-xs font-semibold rounded-full bg-primary/10 text-primary">
-                    You: {formatTravelTime(spot.travel_time_a_sec) ?? 'N/A'}
+                    You:{' '}
+                    {formatTravelTime(isOwner ? spot.travel_time_a_sec : spot.travel_time_b_sec) ??
+                      'N/A'}
                   </span>
                   <span className="inline-flex px-2.5 py-1 text-xs font-semibold rounded-full bg-info/10 text-info">
-                    Them: {formatTravelTime(spot.travel_time_b_sec) ?? 'N/A'}
+                    Them:{' '}
+                    {formatTravelTime(isOwner ? spot.travel_time_b_sec : spot.travel_time_a_sec) ??
+                      'N/A'}
                   </span>
                 </div>
               )}
@@ -195,14 +222,14 @@ export default function MeetingSpotResults({
                   </Button>
                 ) : (
                   <Button
-                    onClick={() => handleOpenInMaps(spot.address)}
+                    onClick={() => handleOpenInMaps(spot)}
                     className="flex-1"
                   >
                     Open in Maps
                   </Button>
                 )}
                 <Button
-                  onClick={() => handleOpenInMaps(spot.address)}
+                  onClick={() => handleGetDirections(spot)}
                   variant="secondary"
                   className="flex-1"
                 >

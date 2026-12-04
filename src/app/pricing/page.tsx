@@ -1,71 +1,28 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CheckIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../contexts/AuthContext';
+import { DEFAULT_PLANS, getPlans, type Plan } from '../api/subscriptions';
 
-type PriceFrequency = 'monthly' | 'yearly';
-
-// Define a type for the price structure
-interface PriceTier {
-  monthly: string;
-  yearly?: string; // Make yearly optional for future expansion
+function formatPlanPrice(price: number): string {
+  return price === 0 ? '$0' : `$${price.toFixed(2)}`;
 }
 
-// Features for each tier
-const tiers = [
-  {
-    name: 'Free',
-    id: 'free',
-    price: { monthly: '$0', yearly: '$0' } as PriceTier,
-    description: 'Perfect for occasional meetups',
-    features: [
-      'Create up to 3 meeting requests per month',
-      'One meeting location type per request',
-      'Basic location recommendations',
-      'Email support'
-    ],
-    ctaText: 'Start with Free',
-    mostPopular: false
-  },
-  {
-    name: 'Basic',
-    id: 'basic',
-    price: { monthly: '$5.99', yearly: '$59.99' } as PriceTier,
-    description: 'For regular social and business meetups',
-    features: [
-      'Create up to 15 meeting requests per month',
-      'Multiple meeting location types',
-      'Advanced location recommendations',
-      'Contact management',
-      'Priority email support'
-    ],
-    ctaText: 'Subscribe to Basic',
-    mostPopular: true
-  },
-  {
-    name: 'Premium',
-    id: 'premium',
-    price: { monthly: '$12.99', yearly: '$129.99' } as PriceTier,
-    description: 'For professionals and frequent meetups',
-    features: [
-      'Unlimited meeting requests',
-      'All location types with premium venues',
-      'Premium location recommendations',
-      'Advanced contact management',
-      'Priority email and chat support',
-      'Calendar integrations',
-      'Custom meeting templates'
-    ],
-    ctaText: 'Subscribe to Premium',
-    mostPopular: false
-  }
-];
-
 export default function PricingPage() {
-  const [frequency] = useState<PriceFrequency>('monthly'); // For future expansion to annual pricing
+  const [plans, setPlans] = useState<Plan[]>(DEFAULT_PLANS);
   const { user, token } = useAuth();
+
+  useEffect(() => {
+    let active = true;
+    void getPlans().then((loaded) => {
+      if (active) setPlans(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="bg-background py-16 sm:py-24">
@@ -82,54 +39,68 @@ export default function PricingPage() {
 
         {/* Pricing Tiers */}
         <div className="mt-16 grid gap-8 lg:grid-cols-3">
-          {tiers.map((tier) => (
-            <div
-              key={tier.id}
-              className={`flex flex-col rounded-3xl bg-surface shadow-lg transition-all hover:shadow-xl ${
-                tier.mostPopular ? 'border-2 border-primary ring-2 ring-primary ring-opacity-20' : 'border border-border'
-              }`}
-            >
-              <div className="p-8 sm:p-10">
-                {tier.mostPopular && (
-                  <div className="inline-block rounded-full bg-primary/10 px-4 py-1 text-sm font-semibold text-primary">
-                    Most Popular
+          {plans.map((tier) => {
+            const targetUrl = `/subscription?plan=${encodeURIComponent(tier.id)}`;
+            const href =
+              user && token
+                ? targetUrl
+                : `/auth/login?redirect=${encodeURIComponent(targetUrl)}`;
+            const ctaText =
+              tier.id === 'free' ? 'Start with Free' : `Subscribe to ${tier.name}`;
+
+            return (
+              <div
+                key={tier.id}
+                className={`flex flex-col rounded-3xl bg-surface shadow-lg transition-all hover:shadow-xl ${
+                  tier.popular ? 'border-2 border-primary ring-2 ring-primary ring-opacity-20' : 'border border-border'
+                }`}
+              >
+                <div className="p-8 sm:p-10">
+                  {tier.popular && (
+                    <div className="inline-block rounded-full bg-primary/10 px-4 py-1 text-sm font-semibold text-primary">
+                      Most Popular
+                    </div>
+                  )}
+                  <h3 className="text-2xl font-bold text-foreground mt-4">{tier.name}</h3>
+                  <p className="mt-4 text-sm text-muted-foreground">{tier.description}</p>
+                  <p className="mt-6">
+                    <span className="text-5xl font-extrabold text-foreground">
+                      {formatPlanPrice(tier.price)}
+                    </span>
+                    <span className="text-base font-medium text-muted-foreground">
+                      /{tier.interval || 'month'}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between px-8 pt-6 pb-8 sm:px-10 sm:pt-6">
+                  <ul className="space-y-4">
+                    {tier.features.map((feature) => (
+                      <li key={feature} className="flex items-start">
+                        <div className="flex-shrink-0">
+                          <CheckIcon className="h-6 w-6 text-success" aria-hidden="true" />
+                        </div>
+                        <p className="ml-3 text-base text-foreground">{feature}</p>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="mt-8">
+                    <Link
+                      href={href}
+                      className={`block w-full rounded-md px-4 py-3 text-center text-base font-medium transition-colors ${
+                        tier.popular
+                          ? 'bg-primary text-primary-foreground hover:bg-primary-hover'
+                          : 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      }`}
+                    >
+                      {ctaText}
+                    </Link>
                   </div>
-                )}
-                <h3 className="text-2xl font-bold text-foreground mt-4">{tier.name}</h3>
-                <p className="mt-4 text-sm text-muted-foreground">{tier.description}</p>
-                <p className="mt-6">
-                  <span className="text-5xl font-extrabold text-foreground">{tier.price[frequency]}</span>
-                  <span className="text-base font-medium text-muted-foreground">/month</span>
-                </p>
-              </div>
-
-              <div className="flex flex-1 flex-col justify-between px-8 pt-6 pb-8 sm:px-10 sm:pt-6">
-                <ul className="space-y-4">
-                  {tier.features.map((feature) => (
-                    <li key={feature} className="flex items-start">
-                      <div className="flex-shrink-0">
-                        <CheckIcon className="h-6 w-6 text-success" aria-hidden="true" />
-                      </div>
-                      <p className="ml-3 text-base text-foreground">{feature}</p>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-8">
-                  <Link
-                    href={user && token ? `/subscription?plan=${tier.id}` : '/auth/login?redirect=/subscription'}
-                    className={`block w-full rounded-md px-4 py-3 text-center text-base font-medium transition-colors ${
-                      tier.mostPopular
-                        ? 'bg-primary text-primary-foreground hover:bg-primary-hover'
-                        : 'bg-accent text-accent-foreground hover:bg-accent-hover'
-                    }`}
-                  >
-                    {tier.ctaText}
-                  </Link>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* FAQs */}

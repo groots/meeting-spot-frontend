@@ -121,9 +121,13 @@ export default function RequestPage() {
         throw new Error(errorData.message || 'Failed to submit response');
       }
 
-      await response.json();
-      // Update status to show calculating; polling will pick up the results.
-      setStatus('calculating');
+      const respondData = await response.json();
+      const nextStatus: string = (respondData?.status || 'calculating').toLowerCase();
+      setStatus(nextStatus);
+      // Backend runs discovery synchronously, so fetch results immediately when ready.
+      if (nextStatus === 'ready' || nextStatus === 'completed') {
+        await fetchState(false);
+      }
     } catch (error) {
       console.error('Error submitting response:', error);
       setError(error instanceof Error ? error.message : 'Failed to submit response');
@@ -302,7 +306,13 @@ export default function RequestPage() {
           <p className="text-xl text-muted-foreground mb-12">
             {status === 'ready' || status === 'completed'
               ? 'Here are the suggested meeting spots!'
-              : 'Enter your address to find a meeting spot.'}
+              : status === 'expired'
+                ? 'This meeting request has expired.'
+                : status === 'failed'
+                  ? 'We couldn\u2019t find matching meeting spots nearby.'
+                  : !token
+                    ? 'This invitation link is incomplete or missing its access token.'
+                    : 'Enter your address to find a meeting spot. Your exact address is never shared with the organizer.'}
           </p>
         </div>
 
@@ -312,12 +322,38 @@ export default function RequestPage() {
           </div>
         )}
 
+        {/* Missing token guard */}
+        {!token && status === 'pending_b_address' && (
+          <div className="max-w-md mx-auto p-6 bg-warning/10 border border-warning/20 rounded-lg text-center">
+            <p className="text-foreground">
+              Please open the full invitation link sent by the organizer, or ask them to resend it.
+            </p>
+          </div>
+        )}
+
         {/* Show response form if status is pending_b_address */}
         {status === 'pending_b_address' && token && (
           <RespondToRequestForm
             token={token}
             onSubmit={handleRespondToRequest}
           />
+        )}
+
+        {/* Terminal states: expired / failed */}
+        {status === 'expired' && (
+          <div className="max-w-md mx-auto p-6 bg-surface border border-border rounded-lg shadow-sm text-center">
+            <p className="text-muted-foreground">
+              Ask the organizer to create a fresh meeting request and send you a new link.
+            </p>
+          </div>
+        )}
+
+        {status === 'failed' && (
+          <div className="max-w-md mx-auto p-6 bg-surface border border-border rounded-lg shadow-sm text-center">
+            <p className="text-muted-foreground">
+              The organizer can refine the search area or venue category from their meeting page.
+            </p>
+          </div>
         )}
 
         {/* Show status if calculating */}
@@ -340,6 +376,7 @@ export default function RequestPage() {
         {showResults && meetingSpots.length > 0 && (
           <MeetingSpotResults
             spots={meetingSpots}
+            isOwner={false}
             selectionMode={results?.selection_mode}
             myChoice={results?.user_b_choice ?? null}
             theirChoice={results?.user_a_choice ?? null}
@@ -350,6 +387,14 @@ export default function RequestPage() {
             onSendDirections={token ? handleSendDirections : undefined}
             smsState={smsState}
           />
+        )}
+
+        {showResults && meetingSpots.length === 0 && (
+          <div className="max-w-md mx-auto p-6 bg-surface border border-border rounded-lg shadow-sm text-center">
+            <p className="text-muted-foreground">
+              No matching spots were found yet. Ask the organizer to adjust the venue type or widen the search area.
+            </p>
+          </div>
         )}
 
         {/* Once a place is locked, pick the time. The invitee is User B, so

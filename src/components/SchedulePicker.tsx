@@ -258,7 +258,9 @@ export default function SchedulePicker({
                 <div className="mb-2">
                   <p className="text-sm font-medium text-foreground mb-2">
                     {availability.partial
-                      ? 'Open times on your calendar'
+                      ? isOwner
+                        ? 'Open times on your calendar'
+                        : "Open times on the organizer's calendar"
                       : 'Times that work for both of you'}
                   </p>
                   <div className="flex flex-wrap gap-2">

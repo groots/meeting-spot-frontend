@@ -1,15 +1,15 @@
 'use client';
 
 import { useEffect, useState, useRef, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { API_ENDPOINTS, API_HEADERS } from '../../config';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '../../contexts/AuthContext';
 import ProtectedRoute from '../../components/ProtectedRoute';
 
-const MAX_POLLS = 20; // Limit automatic polling (e.g., 20 * 5s = ~1.7 mins)
+const MAX_POLLS = 24; // ~2 minutes of automatic 5s polling before switching to manual refresh
 const INITIAL_POLL_INTERVAL_MS = 5000; // 5 seconds
-const LONGER_POLL_INTERVAL_MS = 10000; // 10 seconds for retries
 
 export default function WaitingPage() {
   const router = useRouter();
@@ -29,56 +29,87 @@ export default function WaitingPage() {
   const [resendCooldownMinutes, setResendCooldownMinutes] = useState(0);
   const [lastResendTime, setLastResendTime] = useState<Date | null>(null);
 
-  const checkStatus = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const response = await fetch(API_ENDPOINTS.meetingRequestStatus(requestId), {
-        headers: {
-          ...API_HEADERS,
-          'Authorization': `Bearer ${token}`,
-        },
-      });
+  const checkStatus = useCallback(
+    async (resetPolling = false) => {
+      if (!requestId || !token) return;
 
-      if (response.status === 429) {
-        // Rate limited
-        setRateLimited(true);
-        const retryAfter = parseInt(response.headers.get('Retry-After') || '60');
-        setRetryAfter(retryAfter);
-        return;
+      if (pollTimeoutRef.current) {
+        clearTimeout(pollTimeoutRef.current);
+        pollTimeoutRef.current = undefined;
       }
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch status');
+      if (resetPolling) {
+        pollCountRef.current = 0;
+        setPollingStopped(false);
+        setError(null);
       }
 
-      const data = await response.json();
-      setStatus(data.status);
-
-      // 'ready' = suggestions generated (awaiting place selection); 'completed' =
-      // a place was agreed. Either way the owner should go to the results page.
-      if (data.status === 'ready' || data.status === 'completed') {
-        // Fetch results
-        const resultsResponse = await fetch(API_ENDPOINTS.meetingRequestResults(requestId), {
+      try {
+        setIsLoading(true);
+        const response = await fetch(API_ENDPOINTS.meetingRequestStatus(requestId), {
           headers: {
             ...API_HEADERS,
-            'Authorization': `Bearer ${token}`,
+            Authorization: `Bearer ${token}`,
           },
         });
 
-        if (!resultsResponse.ok) {
-          throw new Error('Failed to fetch results');
+        if (response.status === 429) {
+          setRateLimited(true);
+          const waitSec = parseInt(response.headers.get('Retry-After') || '60', 10) || 60;
+          setRetryAfter(waitSec);
+          setIsPolling(true);
+          pollTimeoutRef.current = setTimeout(() => {
+            void checkStatus(false);
+          }, waitSec * 1000);
+          return;
         }
 
-        const resultsData = await resultsResponse.json();
-        router.push(`/results/${requestId}`);
+        if (!response.ok) {
+          throw new Error('Failed to fetch status');
+        }
+
+        setRateLimited(false);
+        const data = await response.json();
+        const nextStatus: string = (data.status || '').toLowerCase();
+        setStatus(nextStatus);
+
+        // 'ready' = suggestions generated (awaiting place selection); 'completed' =
+        // a place was agreed. Route to the unified owner workspace (/meeting/[id]).
+        if (nextStatus === 'ready' || nextStatus === 'completed') {
+          setIsPolling(false);
+          router.push(`/meeting/${requestId}`);
+          return;
+        }
+
+        // Terminal error states: stop polling and let the user recover.
+        if (nextStatus === 'failed' || nextStatus === 'expired') {
+          setIsPolling(false);
+          setPollingStopped(true);
+          return;
+        }
+
+        // Still waiting (pending_b_address / calculating): schedule the next poll.
+        pollCountRef.current += 1;
+        if (pollCountRef.current < MAX_POLLS) {
+          setIsPolling(true);
+          setPollingStopped(false);
+          pollTimeoutRef.current = setTimeout(() => {
+            void checkStatus(false);
+          }, INITIAL_POLL_INTERVAL_MS);
+        } else {
+          setIsPolling(false);
+          setPollingStopped(true);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'An error occurred');
+        setIsPolling(false);
+        setPollingStopped(true);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
-      setPollingStopped(true);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [requestId, router, token]);
+    },
+    [requestId, router, token]
+  );
 
   const resendInvitation = async () => {
     try {
@@ -116,10 +147,10 @@ export default function WaitingPage() {
     }
   };
 
-  // Effect for initial fetch
+  // Effect for initial fetch once auth token is ready
   useEffect(() => {
-    if (requestId) {
-      checkStatus(); // Initial fetch which will schedule subsequent polls
+    if (requestId && token) {
+      void checkStatus(true);
     }
 
     // Cleanup function to clear timeout on unmount or dependency change
@@ -128,8 +159,7 @@ export default function WaitingPage() {
         clearTimeout(pollTimeoutRef.current);
       }
     };
-    // Rerun if requestId changes
-  }, [requestId, checkStatus]);
+  }, [requestId, token, checkStatus]);
   
   // Effect to update the resend cooldown timer
   useEffect(() => {
@@ -179,7 +209,7 @@ export default function WaitingPage() {
               {error}
             </div>
             <Button
-              onClick={checkStatus} // Manual trigger
+              onClick={() => void checkStatus(true)} // Manual trigger
               className="mt-4"
               disabled={isLoading} // Disable button while loading manual check
             >
@@ -220,12 +250,23 @@ export default function WaitingPage() {
                   <p className="text-lg text-foreground">
                     {status === 'pending_b_address' && 'Waiting for the other person to submit their address...'}
                     {status === 'calculating' && 'Finding the best meeting spots...'}
-                    {status === 'error' && 'An error occurred processing the request.'}
-                    {pollingStopped && status !== 'completed' && status !== 'error' && `Current Status: ${status || 'Unknown'}`}
+                    {status === 'failed' && 'We couldn\u2019t find matching meeting spots for this request.'}
+                    {status === 'expired' && 'This meeting request has expired.'}
+                    {pollingStopped &&
+                      status !== 'completed' &&
+                      status !== 'failed' &&
+                      status !== 'expired' &&
+                      `Still waiting (${status === 'pending_b_address' ? 'Waiting for reply' : status || 'Unknown'})`}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     Request ID: {requestId}
                   </p>
+                  <Link
+                    href={`/meeting/${requestId}`}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    Open meeting details
+                  </Link>
                   
                   {/* Resend Invitation Button - only show for pending_b_address status */}
                   {status === 'pending_b_address' && (
@@ -268,13 +309,13 @@ export default function WaitingPage() {
                   )}
                   
                   {/* Manual Refresh Section */}
-                   {pollingStopped && !error && (
+                   {pollingStopped && !error && status !== 'failed' && status !== 'expired' && (
                      <div className="mt-4 p-3 bg-info/15 text-info rounded-lg w-full">
                        <p className="text-sm text-center">
-                         Automatic status checks have stopped. You can check manually.
+                         Automatic status checks have paused. You can check again anytime.
                        </p>
                        <Button
-                         onClick={checkStatus} // Manual trigger
+                         onClick={() => void checkStatus(true)} // Manual trigger
                          className="mt-2 w-full"
                          variant="outline"
                          disabled={isLoading} // Disable while manual check is loading
@@ -283,6 +324,23 @@ export default function WaitingPage() {
                        </Button>
                      </div>
                    )}
+
+                  {(status === 'failed' || status === 'expired') && (
+                    <div className="mt-4 w-full flex flex-col gap-2">
+                      <Link
+                        href="/create"
+                        className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover transition-colors"
+                      >
+                        Create a New Request
+                      </Link>
+                      <Link
+                        href="/dashboard"
+                        className="inline-flex items-center justify-center rounded-md bg-surface-muted px-4 py-2 text-sm font-medium text-foreground hover:bg-border transition-colors"
+                      >
+                        Back to Dashboard
+                      </Link>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

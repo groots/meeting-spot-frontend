@@ -1,5 +1,66 @@
 import { API_ENDPOINTS } from '../config';
 
+export interface Plan {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  interval: string | null;
+  currency: string;
+  features: string[];
+  popular?: boolean;
+}
+
+// Fallback plan list mirroring backend/src/services/stripeService.ts PLAN_DETAILS.
+// Both /pricing and /subscription hydrate from GET /api/v1/payments/plans.
+export const DEFAULT_PLANS: Plan[] = [
+  {
+    id: 'free',
+    name: 'Free',
+    description: 'Basic features with limited usage',
+    price: 0,
+    interval: null,
+    currency: 'usd',
+    features: [
+      'Create up to 3 meeting requests per month',
+      'Basic meeting locations',
+      'Email notifications',
+    ],
+    popular: false,
+  },
+  {
+    id: 'basic',
+    name: 'Basic',
+    description: 'Enhanced features for casual users',
+    price: 4.99,
+    interval: 'month',
+    currency: 'usd',
+    features: [
+      'Unlimited meeting requests',
+      'Enhanced location recommendations',
+      'Priority support',
+      'SMS notifications',
+    ],
+    popular: false,
+  },
+  {
+    id: 'premium',
+    name: 'Premium',
+    description: 'Pro features for power users',
+    price: 9.99,
+    interval: 'month',
+    currency: 'usd',
+    features: [
+      'All Basic features',
+      'Advanced location filtering',
+      'Custom meeting preferences',
+      'Team collaboration',
+      'Priority support',
+    ],
+    popular: true,
+  },
+];
+
 export interface Subscription {
   id: string;
   user_id: string;
@@ -39,6 +100,20 @@ const handleResponse = async (response: Response) => {
 
 // Create base URL for payments endpoints
 const PAYMENTS_BASE_URL = `${API_ENDPOINTS.login.split('/auth')[0]}/payments`;
+
+// Get canonical plan definitions from the backend (falls back to DEFAULT_PLANS).
+export const getPlans = async (): Promise<Plan[]> => {
+  try {
+    const response = await fetch(`${PAYMENTS_BASE_URL}/plans`, {
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) return DEFAULT_PLANS;
+    const data = await response.json();
+    return Array.isArray(data) && data.length > 0 ? (data as Plan[]) : DEFAULT_PLANS;
+  } catch {
+    return DEFAULT_PLANS;
+  }
+};
 
 // Get all subscriptions for the current user
 export const getUserSubscriptions = async (token: string): Promise<Subscription[]> => {

@@ -207,6 +207,11 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
 
   const handleAddressChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setAddressInput(e.target.value);
+    // Clear previously geocoded address/coords so the user cannot advance with stale coordinates.
+    if (address || coords.lat !== undefined || coords.lon !== undefined) {
+      setAddress('');
+      setCoords({});
+    }
   };
 
   // Form progress bar
@@ -404,8 +409,10 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
         {/* Step 3: Contact Information */}
         {currentStep === 3 && (
           <div className="space-y-4 min-h-[240px]">
-            <h2 className="text-xl font-semibold text-foreground">Step 3: Contact Information</h2>
-            <p className="text-muted-foreground mb-4">How should your contact reach you?</p>
+            <h2 className="text-xl font-semibold text-foreground">Step 3: Invite Your Guest</h2>
+            <p className="text-muted-foreground mb-4">
+              Who are you meeting? Enter their email or phone number to send the invite link.
+            </p>
 
             <ContactSelector
               onChange={handleContactChange}

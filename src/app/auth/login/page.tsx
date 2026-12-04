@@ -1,14 +1,26 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { MapPin } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import Script from 'next/script';
-import { API_ENDPOINTS, API_HEADERS, FACEBOOK_LOGIN_ENABLED } from '@/app/config';
+import {
+  API_ENDPOINTS,
+  API_HEADERS,
+  FACEBOOK_LOGIN_ENABLED,
+  GOOGLE_CLIENT_ID,
+} from '@/app/config';
 
-// Client ID for Google OAuth
-const API_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
+// Only allow safe, relative in-app paths for post-login redirects.
+function getSafeRedirect(raw: string | null, fallback = '/dashboard'): string {
+  if (!raw) return fallback;
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/auth/')) {
+    return fallback;
+  }
+  return raw;
+}
 
 // Add a utility function to check server status
 const checkServerStatus = async () => {
@@ -35,112 +47,125 @@ const checkServerStatus = async () => {
   }
 };
 
-function SocialSignIn() {
+function SocialSignIn({
+  googleScriptReady,
+  redirectTarget,
+}: {
+  googleScriptReady: boolean;
+  redirectTarget: string;
+}) {
   const socialRef = useRef<HTMLDivElement>(null);
+  const initializedRef = useRef(false);
   const [socialError, setSocialError] = useState<string | null>(null);
-
-  // Initialize Google Sign-In
-  const initGoogleSignIn = () => {
-    if (window.google && API_CLIENT_ID && socialRef.current) {
-      try {
-        window.google.accounts.id.initialize({
-          client_id: API_CLIENT_ID,
-          callback: handleGoogleCredentialResponse,
-          auto_select: false,
-          cancel_on_tap_outside: true,
-        });
-        window.google.accounts.id.renderButton(socialRef.current, {
-          theme: 'outline',
-          size: 'large',
-          width: '300px',
-          text: 'signin_with',
-          logo_alignment: 'center',
-        });
-      } catch (e) {
-        console.error('Error initializing Google Sign-In:', e);
-        setSocialError('Failed to initialize Google Sign-In');
-      }
-    }
-  };
-
-  useEffect(() => {
-    initGoogleSignIn();
-  }, []);
+  const { completeSocialLogin } = useAuth();
 
   // Handle Google credential response
-  const handleGoogleCredentialResponse = async (response: any) => {
-    try {
-      setSocialError(null);
-      
-      // Log the received credential
-      console.log('[Auth] 🔑 Google credential received:', response.credential.substring(0, 20) + '...');
-      
-      const serverResponse = await fetch(API_ENDPOINTS.googleCallback, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ token: response.credential }),
-      });
+  const handleGoogleCredentialResponse = useCallback(
+    async (response: any) => {
+      try {
+        setSocialError(null);
 
-      // Log server response status
-      console.log(`[Auth] Google callback response status: ${serverResponse.status}`);
-      
-      const data = await serverResponse.json();
-      
-      if (serverResponse.ok) {
-        console.log('[Auth] Google authentication successful');
-        window.location.href = '/create';
-      } else {
-        console.error('Google authentication failed:', data);
-        setSocialError(data.message || 'Google authentication failed. Please try again.');
+        // Log the received credential
+        console.log(
+          '[Auth] 🔑 Google credential received:',
+          response.credential.substring(0, 20) + '...'
+        );
+
+        const serverResponse = await fetch(API_ENDPOINTS.googleCallback, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ token: response.credential }),
+        });
+
+        // Log server response status
+        console.log(`[Auth] Google callback response status: ${serverResponse.status}`);
+
+        const data = await serverResponse.json();
+
+        if (serverResponse.ok && data?.access_token && data?.user) {
+          console.log('[Auth] Google authentication successful');
+          completeSocialLogin(data.access_token, data.user, true, redirectTarget);
+        } else {
+          console.error('Google authentication failed:', data);
+          setSocialError(data?.message || data?.error || 'Google authentication failed. Please try again.');
+        }
+      } catch (err) {
+        console.error('Error during Google authentication:', err);
+        setSocialError('An error occurred during Google authentication');
       }
-    } catch (err) {
-      console.error('Error during Google authentication:', err);
-      setSocialError('An error occurred during Google authentication');
+    },
+    [completeSocialLogin, redirectTarget]
+  );
+
+  // Initialize Google Sign-In once the GSI script is loaded and the container is mounted.
+  useEffect(() => {
+    if (initializedRef.current) return;
+    if (typeof window === 'undefined' || !window.google || !GOOGLE_CLIENT_ID || !socialRef.current) {
+      return;
     }
-  };
+    try {
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleGoogleCredentialResponse,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+      });
+      window.google.accounts.id.renderButton(socialRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: '300px',
+        text: 'signin_with',
+        logo_alignment: 'center',
+      });
+      initializedRef.current = true;
+    } catch (e) {
+      console.error('Error initializing Google Sign-In:', e);
+      setSocialError('Failed to initialize Google Sign-In');
+    }
+  }, [googleScriptReady, handleGoogleCredentialResponse]);
 
   // Handle Facebook login
   const handleFacebookLogin = () => {
     // Only proceed if Facebook SDK is loaded
     if (window.FB) {
-      window.FB.login(function(response) {
-        if (response.authResponse) {
-          console.log('[Auth] 🔑 Facebook access token received');
-          const accessToken = response.authResponse.accessToken;
-          
-          // Send token to backend
-          fetch(API_ENDPOINTS.facebookCallback, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ access_token: accessToken }),
-          })
-          .then(response => {
-            console.log(`[Auth] Facebook callback response status: ${response.status}`);
-            if (!response.ok) {
-              console.error('Facebook authentication failed');
-              return response.json();
-            }
-            // Success - redirect
-            window.location.href = '/create';
-          })
-          .then(errorData => {
-            if (errorData && errorData.message) {
-              console.error('Facebook error:', errorData.message);
-              setSocialError(errorData.message);
-            }
-          })
-          .catch(error => {
-            console.error('Error during Facebook authentication:', error);
-            setSocialError('Error processing Facebook login');
-          });
-        } else {
-          console.log('User cancelled login or did not fully authorize.');
-        }
-      }, { scope: 'email,public_profile' });
+      window.FB.login(
+        function (response) {
+          if (response.authResponse) {
+            console.log('[Auth] 🔑 Facebook access token received');
+            const accessToken = response.authResponse.accessToken;
+
+            // Send token to backend
+            fetch(API_ENDPOINTS.facebookCallback, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ access_token: accessToken }),
+            })
+              .then(async (res) => {
+                console.log(`[Auth] Facebook callback response status: ${res.status}`);
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data?.access_token || !data?.user) {
+                  console.error('Facebook authentication failed:', data);
+                  setSocialError(
+                    data?.message || data?.error || 'Facebook authentication failed. Please try again.'
+                  );
+                  return;
+                }
+                completeSocialLogin(data.access_token, data.user, true, redirectTarget);
+              })
+              .catch((error) => {
+                console.error('Error during Facebook authentication:', error);
+                setSocialError('Error processing Facebook login');
+              });
+          } else {
+            console.log('User cancelled login or did not fully authorize.');
+          }
+        },
+        { scope: 'email,public_profile' }
+      );
     } else {
       console.error('Facebook SDK not loaded');
       setSocialError('Facebook login is currently unavailable');
@@ -188,30 +213,37 @@ function SocialSignIn() {
 }
 
 export default function Login() {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [googleScriptReady, setGoogleScriptReady] = useState(false);
+  const [redirectTarget, setRedirectTarget] = useState('/dashboard');
   const [statusCheck, setStatusCheck] = useState<{ status: string; message: string } | null>(null);
   
   const { login, error, user, token } = useAuth();
   const [sessionError, setSessionError] = useState<string | null>(null);
 
-  // Check if URL has session_expired parameter
+  // Read URL query params (session_expired + redirect target)
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     if (searchParams.get('session_expired') === 'true') {
       setSessionError('Session expired. Please login again.');
+    }
+    setRedirectTarget(getSafeRedirect(searchParams.get('redirect'), '/dashboard'));
+    if (window.google) {
+      setGoogleScriptReady(true);
     }
   }, []);
 
   // Check if user is already logged in
   useEffect(() => {
     if (user && token) {
-      console.log('[Auth] User already logged in, redirecting to dashboard');
-      window.location.href = '/create';
+      console.log('[Auth] User already logged in, redirecting to', redirectTarget);
+      router.replace(redirectTarget);
     }
-  }, [user, token]);
+  }, [user, token, redirectTarget, router]);
 
   // Check server status if there's an error
   useEffect(() => {
@@ -226,9 +258,7 @@ export default function Login() {
 
     try {
       console.log('[Auth] Attempting login with email:', email);
-      await login(email, password, rememberMe);
-      console.log('[Auth] Login successful, redirecting to dashboard');
-      window.location.href = '/create';
+      await login(email, password, rememberMe, redirectTarget);
     } catch (err) {
       console.error('[Auth] Login failed:', err);
       // If the error suggests a server issue, check server status
@@ -241,10 +271,19 @@ export default function Login() {
     }
   };
 
+  const registerHref =
+    redirectTarget && redirectTarget !== '/dashboard'
+      ? `/auth/register?redirect=${encodeURIComponent(redirectTarget)}`
+      : '/auth/register';
+
   return (
     <>
       {/* Load external scripts */}
-      <Script src="https://accounts.google.com/gsi/client" strategy="lazyOnload" />
+      <Script
+        src="https://accounts.google.com/gsi/client"
+        strategy="afterInteractive"
+        onLoad={() => setGoogleScriptReady(true)}
+      />
       {FACEBOOK_LOGIN_ENABLED && (
         <Script src="https://connect.facebook.net/en_US/sdk.js" strategy="lazyOnload" id="facebook-sdk-script" />
       )}
@@ -263,7 +302,7 @@ export default function Login() {
             </h2>
             <p className="mt-2 text-center text-sm text-muted-foreground">
               Don&apos;t have an account?{' '}
-              <Link href="/auth/register" className="font-medium text-primary hover:text-primary-hover">
+              <Link href={registerHref} className="font-medium text-primary hover:text-primary-hover">
                 Create one
               </Link>
             </p>
@@ -359,7 +398,7 @@ export default function Login() {
               </button>
             </form>
 
-            <SocialSignIn />
+            <SocialSignIn googleScriptReady={googleScriptReady} redirectTarget={redirectTarget} />
           </div>
         </div>
       </div>

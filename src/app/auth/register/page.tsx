@@ -16,7 +16,15 @@ export default function RegisterPage() {
   const [username, setUsername] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
+  const [redirectTarget, setRedirectTarget] = useState('/create');
   const { register, error } = useAuth();
+
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get('redirect');
+    if (raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/auth/')) {
+      setRedirectTarget(raw);
+    }
+  }, []);
 
   // Auto-generate username from email
   useEffect(() => {
@@ -46,8 +54,7 @@ export default function RegisterPage() {
 
     setIsLoading(true);
     try {
-      await register(email, password, { firstName, lastName, username });
-      // login() inside register redirects to the dashboard on success.
+      await register(email, password, { firstName, lastName, username }, redirectTarget);
     } catch (err) {
       // Error is surfaced via AuthContext `error`.
     } finally {
@@ -73,7 +80,14 @@ export default function RegisterPage() {
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
             Already have an account?{' '}
-            <Link href="/auth/login" className="font-medium text-primary hover:text-primary-hover">
+            <Link
+              href={
+                redirectTarget && redirectTarget !== '/create'
+                  ? `/auth/login?redirect=${encodeURIComponent(redirectTarget)}`
+                  : '/auth/login'
+              }
+              className="font-medium text-primary hover:text-primary-hover"
+            >
               Sign in
             </Link>
           </p>

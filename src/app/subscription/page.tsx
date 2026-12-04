@@ -4,11 +4,14 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  DEFAULT_PLANS,
+  getPlans,
   getUserSubscriptions,
   createSubscription,
   cancelSubscription,
   createCheckoutSession,
-  Subscription
+  type Plan,
+  type Subscription,
 } from '../api/subscriptions';
 
 // Map plans to Stripe price IDs
@@ -19,15 +22,35 @@ const STRIPE_PRICE_IDS: Record<string, string> = {
 
 // Separate component that uses useSearchParams to resolve Next.js warnings
 function SubscriptionContent() {
-  const { token, user } = useAuth();
+  const { token, user, loading: authLoading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [plans, setPlans] = useState<Plan[]>(DEFAULT_PLANS);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [activeSubscription, setActiveSubscription] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState('basic');
+  const [selectedPlan, setSelectedPlan] = useState('premium');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Load canonical plan definitions from the backend
+  useEffect(() => {
+    let active = true;
+    void getPlans().then((loaded) => {
+      if (active) setPlans(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Pre-select plan from ?plan= query parameter (e.g. from /pricing)
+  useEffect(() => {
+    const requested = searchParams?.get('plan')?.toLowerCase();
+    if (requested && ['free', 'basic', 'premium'].includes(requested)) {
+      setSelectedPlan(requested);
+    }
+  }, [searchParams]);
 
   // Check URL params for success/cancel from Stripe redirect
   useEffect(() => {
@@ -51,12 +74,14 @@ function SubscriptionContent() {
     }
   }, [searchParams, token]);
 
-  // Check if user is authenticated, redirect to login if not
+  // Check if user is authenticated, redirect to login if not (after auth finishes loading)
   useEffect(() => {
-    if (!user) {
-      router.push('/auth/login');
+    if (!authLoading && !user) {
+      const planParam = searchParams?.get('plan');
+      const target = planParam ? `/subscription?plan=${encodeURIComponent(planParam)}` : '/subscription';
+      router.push(`/auth/login?redirect=${encodeURIComponent(target)}`);
     }
-  }, [user, router]);
+  }, [authLoading, user, router, searchParams]);
 
   // Load user subscriptions
   useEffect(() => {
@@ -221,95 +246,87 @@ function SubscriptionContent() {
         )}
       </div>
 
-      {/* Subscription Plans */}
-      {(!activeSubscription || activeSubscription.cancel_at_period_end) && (
+      {/* Subscription Plans — always show if user isn't on an active Premium plan so Free/Basic users can upgrade */}
+      {(!activeSubscription ||
+        activeSubscription.cancel_at_period_end ||
+        activeSubscription.plan_id.toLowerCase() !== 'premium') && (
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-4 text-foreground">Available Plans</h2>
 
           <div className="grid md:grid-cols-3 gap-6">
-            {/* Free Plan */}
-            <div
-              className={`border rounded-lg p-6 cursor-pointer transition-all ${selectedPlan === 'free' ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/40'}`}
-              onClick={() => handleSelectPlan('free')}
-            >
-              <h3 className="text-lg font-semibold mb-2">Free</h3>
-              <p className="text-2xl font-bold mb-4">$0 <span className="text-sm font-normal text-muted-foreground">/month</span></p>
-              <ul className="space-y-2 mb-4">
-                <li className="flex items-start">
-                  <svg className="h-5 w-5 text-success mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                  <span>5 meeting requests/month</span>
-                </li>
-                <li className="flex items-start">
-                  <svg className="h-5 w-5 text-success mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                  <span>Basic features</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Basic Plan */}
-            <div
-              className={`border rounded-lg p-6 cursor-pointer transition-all ${selectedPlan === 'basic' ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/40'}`}
-              onClick={() => handleSelectPlan('basic')}
-            >
-              <h3 className="text-lg font-semibold mb-2">Basic</h3>
-              <p className="text-2xl font-bold mb-4">$9.99 <span className="text-sm font-normal text-muted-foreground">/month</span></p>
-              <ul className="space-y-2 mb-4">
-                <li className="flex items-start">
-                  <svg className="h-5 w-5 text-success mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                  <span>Unlimited meeting requests</span>
-                </li>
-                <li className="flex items-start">
-                  <svg className="h-5 w-5 text-success mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                  <span>Contact management</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Premium Plan */}
-            <div
-              className={`border rounded-lg p-6 cursor-pointer transition-all ${selectedPlan === 'premium' ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/40'}`}
-              onClick={() => handleSelectPlan('premium')}
-            >
-              <h3 className="text-lg font-semibold mb-2">Premium</h3>
-              <p className="text-2xl font-bold mb-4">$19.99 <span className="text-sm font-normal text-muted-foreground">/month</span></p>
-              <ul className="space-y-2 mb-4">
-                <li className="flex items-start">
-                  <svg className="h-5 w-5 text-success mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                  <span>Everything in Basic</span>
-                </li>
-                <li className="flex items-start">
-                  <svg className="h-5 w-5 text-success mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                  <span>Advanced analytics</span>
-                </li>
-                <li className="flex items-start">
-                  <svg className="h-5 w-5 text-success mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                  <span>Priority support</span>
-                </li>
-              </ul>
-            </div>
+            {plans.map((plan) => {
+              const isCurrent =
+                activeSubscription?.status === 'active' &&
+                !activeSubscription.cancel_at_period_end &&
+                activeSubscription.plan_id.toLowerCase() === plan.id.toLowerCase();
+              return (
+                <div
+                  key={plan.id}
+                  className={`border rounded-lg p-6 cursor-pointer transition-all ${
+                    selectedPlan === plan.id
+                      ? 'border-primary bg-primary/10'
+                      : 'border-border hover:border-primary/40'
+                  }`}
+                  onClick={() => handleSelectPlan(plan.id)}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-lg font-semibold">{plan.name}</h3>
+                    {isCurrent && (
+                      <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-semibold text-success">
+                        Current
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-2xl font-bold mb-4">
+                    {plan.price === 0 ? '$0' : `$${plan.price.toFixed(2)}`}{' '}
+                    <span className="text-sm font-normal text-muted-foreground">
+                      /{plan.interval || 'month'}
+                    </span>
+                  </p>
+                  <ul className="space-y-2 mb-4">
+                    {plan.features.map((feature) => (
+                      <li key={feature} className="flex items-start">
+                        <svg
+                          className="h-5 w-5 text-success mr-2 shrink-0"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="2"
+                            d="M5 13l4 4L19 7"
+                          ></path>
+                        </svg>
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
 
           <div className="mt-6">
             <button
               onClick={handleSubscribe}
-              className="bg-primary hover:bg-primary-hover text-primary-foreground font-medium py-2 px-6 rounded-lg transition-colors"
-              disabled={loading}
+              className="bg-primary hover:bg-primary-hover text-primary-foreground font-medium py-2 px-6 rounded-lg transition-colors disabled:opacity-50"
+              disabled={
+                loading ||
+                (activeSubscription?.status === 'active' &&
+                  !activeSubscription.cancel_at_period_end &&
+                  activeSubscription.plan_id.toLowerCase() === selectedPlan.toLowerCase())
+              }
             >
-              {loading ? 'Processing...' : `Subscribe to ${selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)}`}
+              {loading
+                ? 'Processing...'
+                : activeSubscription?.status === 'active' &&
+                    !activeSubscription.cancel_at_period_end &&
+                    activeSubscription.plan_id.toLowerCase() === selectedPlan.toLowerCase()
+                  ? 'Current Plan'
+                  : `Subscribe to ${selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)}`}
             </button>
           </div>
         </div>

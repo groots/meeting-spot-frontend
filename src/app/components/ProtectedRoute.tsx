@@ -1,19 +1,26 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!loading && !user) {
       console.log('[ProtectedRoute] 🔐 No authenticated user found, redirecting to login');
-      router.push('/auth/login');
+      const search = typeof window !== 'undefined' ? window.location.search : '';
+      const target = pathname ? `${pathname}${search}` : '';
+      const loginUrl =
+        target && target.startsWith('/') && !target.startsWith('/auth/')
+          ? `/auth/login?redirect=${encodeURIComponent(target)}`
+          : '/auth/login';
+      router.push(loginUrl);
     }
-  }, [loading, user, router]);
+  }, [loading, user, router, pathname]);
 
   if (loading) {
     // Enhanced loading state with staged loading indicator

@@ -17,6 +17,28 @@ interface MeetingRequest {
   created_at: string;
 }
 
+const ACTIVE_STATUSES = new Set(['pending_b_address', 'calculating', 'ready']);
+
+function getStatusMeta(rawStatus: string): { label: string; className: string } {
+  const status = (rawStatus || '').toLowerCase();
+  switch (status) {
+    case 'pending_b_address':
+      return { label: 'Waiting for reply', className: 'bg-warning/15 text-warning' };
+    case 'calculating':
+      return { label: 'Finding spots', className: 'bg-info/15 text-info' };
+    case 'ready':
+      return { label: 'Ready to pick', className: 'bg-info/15 text-info' };
+    case 'completed':
+      return { label: 'Confirmed', className: 'bg-success/15 text-success' };
+    case 'expired':
+      return { label: 'Expired', className: 'bg-error/15 text-error' };
+    case 'failed':
+      return { label: 'Failed', className: 'bg-error/15 text-error' };
+    default:
+      return { label: rawStatus || 'Unknown', className: 'bg-surface-muted text-muted-foreground' };
+  }
+}
+
 export default function DashboardPage() {
   const { user, token } = useAuth();
   const [meetingRequests, setMeetingRequests] = useState<MeetingRequest[]>([]);
@@ -65,7 +87,7 @@ export default function DashboardPage() {
 
     try {
       setDeleteLoading(id);
-      const response = await fetch(`${API_ENDPOINTS.meetingRequests}/${id}`, {
+      const response = await fetch(API_ENDPOINTS.meetingRequest(id), {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -143,7 +165,11 @@ export default function DashboardPage() {
           <div className="card">
             <h3 className="text-xl font-semibold mb-2 text-foreground">Active Meetings</h3>
             <p className="text-4xl font-bold text-accent">
-              {loading ? '...' : meetingRequests.filter(req => req.status !== 'COMPLETED').length}
+              {loading
+                ? '...'
+                : meetingRequests.filter((req) =>
+                    ACTIVE_STATUSES.has((req.status || '').toLowerCase())
+                  ).length}
             </p>
           </div>
 
@@ -210,17 +236,15 @@ export default function DashboardPage() {
                 <tbody className="divide-y divide-border">
                   {meetingRequests.map((request) => {
                     const requestId = getRequestId(request);
+                    const normalizedStatus = (request.status || '').toLowerCase();
+                    const statusMeta = getStatusMeta(request.status);
                     return (
                       <tr key={requestId} className="hover:bg-surface-muted">
                         <td className="px-4 py-4 whitespace-nowrap">
-                          <span className={`inline-flex px-2.5 py-1 text-xs font-semibold rounded-full ${
-                            request.status === 'PENDING' ? 'bg-warning/15 text-warning' :
-                            request.status === 'ACCEPTED' ? 'bg-info/15 text-info' :
-                            request.status === 'DECLINED' ? 'bg-error/15 text-error' :
-                            request.status === 'COMPLETED' ? 'bg-success/15 text-success' :
-                            'bg-surface-muted text-muted-foreground'
-                          }`}>
-                            {request.status}
+                          <span
+                            className={`inline-flex px-2.5 py-1 text-xs font-semibold rounded-full ${statusMeta.className}`}
+                          >
+                            {statusMeta.label}
                           </span>
                         </td>
                         <td className="px-4 py-4 whitespace-nowrap text-foreground">
@@ -244,7 +268,7 @@ export default function DashboardPage() {
                             ) : (
                               <span className="text-muted-foreground">ID Missing</span>
                             )}
-                            {requestId && request.status === 'PENDING' && (
+                            {requestId && normalizedStatus === 'pending_b_address' && (
                               <button
                                 onClick={() => resendInvitation(requestId)}
                                 disabled={resendLoading === requestId}
