@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import LocationTypeSelector from '@/components/LocationTypeSelector';
+import { FOOD_SUBCATEGORIES } from '@/components/CreateRequestForm';
 
 // Params posted to POST /:id/refine. All optional — the backend falls back to
 // the stored location type, time-of-day, and default radius/count when omitted.
@@ -50,6 +51,24 @@ const normalizeTimeOfDay = (value?: string | null): '' | 'morning' | 'afternoon'
   return '';
 };
 
+// Parse "Restaurant / Food: Italian" → { category: "Restaurant / Food", subcategory: "Italian" }.
+const parseLocationType = (
+  value?: string | null
+): { category: string; subcategory: string } => {
+  if (!value) {
+    return { category: 'Restaurant / Food', subcategory: FOOD_SUBCATEGORIES[0] };
+  }
+  const colonIdx = value.indexOf(':');
+  if (colonIdx > 0) {
+    const base = value.slice(0, colonIdx).trim();
+    const sub = value.slice(colonIdx + 1).trim();
+    if (base === 'Restaurant / Food' && FOOD_SUBCATEGORIES.includes(sub)) {
+      return { category: base, subcategory: sub };
+    }
+  }
+  return { category: value, subcategory: FOOD_SUBCATEGORIES[0] };
+};
+
 export default function RefineControl({
   currentLocationType,
   currentTimeOfDay,
@@ -58,8 +77,10 @@ export default function RefineControl({
   premiumRequired = false,
   error,
 }: RefineControlProps) {
+  const initial = parseLocationType(currentLocationType);
   const [open, setOpen] = useState(false);
-  const [locationType, setLocationType] = useState(currentLocationType ?? 'Restaurant / Food');
+  const [locationType, setLocationType] = useState(initial.category);
+  const [subcategory, setSubcategory] = useState(initial.subcategory);
   const [openNow, setOpenNow] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<'' | 'morning' | 'afternoon' | 'evening'>(
     normalizeTimeOfDay(currentTimeOfDay)
@@ -68,9 +89,24 @@ export default function RefineControl({
   // re-running discovery with the larger count perceptually appends options.
   const [resultCount, setResultCount] = useState(DEFAULT_RESULTS);
 
-  // Shared params for every action (location + time-of-day + open-now filter).
+  useEffect(() => {
+    const parsed = parseLocationType(currentLocationType);
+    setLocationType(parsed.category);
+    setSubcategory(parsed.subcategory);
+  }, [currentLocationType]);
+
+  useEffect(() => {
+    setTimeOfDay(normalizeTimeOfDay(currentTimeOfDay));
+  }, [currentTimeOfDay]);
+
+  // Shared params for every action (location + cuisine + time-of-day + open-now filter).
   const baseParams = (): RefineParams => {
-    const params: RefineParams = { location_type: locationType, time_of_day: timeOfDay };
+    const hasCuisine =
+      locationType === 'Restaurant / Food' &&
+      subcategory !== 'Any Food' &&
+      subcategory !== 'Other';
+    const effectiveLocationType = hasCuisine ? `${locationType}: ${subcategory}` : locationType;
+    const params: RefineParams = { location_type: effectiveLocationType, time_of_day: timeOfDay };
     if (openNow) params.open_now = true;
     return params;
   };
@@ -116,6 +152,27 @@ export default function RefineControl({
           </p>
 
           <LocationTypeSelector selectedType={locationType} onChange={setLocationType} disabled={refining} />
+
+          {locationType === 'Restaurant / Food' && (
+            <div className="space-y-1.5">
+              <label htmlFor="refine-cuisine" className="block text-sm font-medium text-foreground">
+                Specific Food Preference
+              </label>
+              <select
+                id="refine-cuisine"
+                value={subcategory}
+                onChange={(e) => setSubcategory(e.target.value)}
+                disabled={refining}
+                className="flex h-10 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+              >
+                {FOOD_SUBCATEGORIES.map((subcat) => (
+                  <option key={subcat} value={subcat}>
+                    {subcat}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-foreground">Time of day</label>

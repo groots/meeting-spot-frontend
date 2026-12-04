@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import MeetingSpotResults from '@/components/MeetingSpotResults';
 import SchedulePicker from '@/components/SchedulePicker';
+import RefineControl from '@/components/RefineControl';
 import type { MeetingSpot } from '@/lib/schemas';
 
 const sampleSpot: MeetingSpot = {
@@ -112,5 +113,40 @@ describe('SchedulePicker persona calendar labels', () => {
     await waitFor(() => {
       expect(screen.getByText('Open times on your calendar')).toBeInTheDocument();
     });
+  });
+});
+
+describe('RefineControl cuisine refinement and premium upsell', () => {
+  it('parses an existing cuisine subcategory and submits updated cuisine on refine', () => {
+    const onRefine = jest.fn();
+    render(
+      <RefineControl
+        currentLocationType="Restaurant / Food: Italian"
+        currentTimeOfDay="evening"
+        onRefine={onRefine}
+        premiumRequired={true}
+      />
+    );
+
+    // Expand the refine panel
+    fireEvent.click(screen.getByRole('button', { name: /refine results/i }));
+
+    const cuisineSelect = screen.getByLabelText(/specific food preference/i) as HTMLSelectElement;
+    expect(cuisineSelect.value).toBe('Italian');
+
+    // Change cuisine to Japanese and refine
+    fireEvent.change(cuisineSelect, { target: { value: 'Japanese' } });
+    fireEvent.click(screen.getByRole('button', { name: /^refine results$/i }));
+
+    expect(onRefine).toHaveBeenCalledWith(
+      expect.objectContaining({
+        location_type: 'Restaurant / Food: Japanese',
+        time_of_day: 'evening',
+      })
+    );
+
+    // Premium upsell links directly to /subscription?plan=premium
+    const upgradeLink = screen.getByRole('link', { name: /upgrade to premium/i });
+    expect(upgradeLink).toHaveAttribute('href', '/subscription?plan=premium');
   });
 });

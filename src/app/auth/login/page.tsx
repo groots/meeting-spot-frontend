@@ -1,16 +1,16 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MapPin } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import Script from 'next/script';
+import SocialAuthButtons from '../../components/SocialAuthButtons';
 import {
   API_ENDPOINTS,
   API_HEADERS,
   FACEBOOK_LOGIN_ENABLED,
-  GOOGLE_CLIENT_ID,
 } from '@/app/config';
 
 // Only allow safe, relative in-app paths for post-login redirects.
@@ -46,171 +46,6 @@ const checkServerStatus = async () => {
     };
   }
 };
-
-function SocialSignIn({
-  googleScriptReady,
-  redirectTarget,
-}: {
-  googleScriptReady: boolean;
-  redirectTarget: string;
-}) {
-  const socialRef = useRef<HTMLDivElement>(null);
-  const initializedRef = useRef(false);
-  const [socialError, setSocialError] = useState<string | null>(null);
-  const { completeSocialLogin } = useAuth();
-
-  // Handle Google credential response
-  const handleGoogleCredentialResponse = useCallback(
-    async (response: any) => {
-      try {
-        setSocialError(null);
-
-        // Log the received credential
-        console.log(
-          '[Auth] 🔑 Google credential received:',
-          response.credential.substring(0, 20) + '...'
-        );
-
-        const serverResponse = await fetch(API_ENDPOINTS.googleCallback, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ token: response.credential }),
-        });
-
-        // Log server response status
-        console.log(`[Auth] Google callback response status: ${serverResponse.status}`);
-
-        const data = await serverResponse.json();
-
-        if (serverResponse.ok && data?.access_token && data?.user) {
-          console.log('[Auth] Google authentication successful');
-          completeSocialLogin(data.access_token, data.user, true, redirectTarget);
-        } else {
-          console.error('Google authentication failed:', data);
-          setSocialError(data?.message || data?.error || 'Google authentication failed. Please try again.');
-        }
-      } catch (err) {
-        console.error('Error during Google authentication:', err);
-        setSocialError('An error occurred during Google authentication');
-      }
-    },
-    [completeSocialLogin, redirectTarget]
-  );
-
-  // Initialize Google Sign-In once the GSI script is loaded and the container is mounted.
-  useEffect(() => {
-    if (initializedRef.current) return;
-    if (typeof window === 'undefined' || !window.google || !GOOGLE_CLIENT_ID || !socialRef.current) {
-      return;
-    }
-    try {
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: handleGoogleCredentialResponse,
-        auto_select: false,
-        cancel_on_tap_outside: true,
-      });
-      window.google.accounts.id.renderButton(socialRef.current, {
-        theme: 'outline',
-        size: 'large',
-        width: '300px',
-        text: 'signin_with',
-        logo_alignment: 'center',
-      });
-      initializedRef.current = true;
-    } catch (e) {
-      console.error('Error initializing Google Sign-In:', e);
-      setSocialError('Failed to initialize Google Sign-In');
-    }
-  }, [googleScriptReady, handleGoogleCredentialResponse]);
-
-  // Handle Facebook login
-  const handleFacebookLogin = () => {
-    // Only proceed if Facebook SDK is loaded
-    if (window.FB) {
-      window.FB.login(
-        function (response) {
-          if (response.authResponse) {
-            console.log('[Auth] 🔑 Facebook access token received');
-            const accessToken = response.authResponse.accessToken;
-
-            // Send token to backend
-            fetch(API_ENDPOINTS.facebookCallback, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({ access_token: accessToken }),
-            })
-              .then(async (res) => {
-                console.log(`[Auth] Facebook callback response status: ${res.status}`);
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data?.access_token || !data?.user) {
-                  console.error('Facebook authentication failed:', data);
-                  setSocialError(
-                    data?.message || data?.error || 'Facebook authentication failed. Please try again.'
-                  );
-                  return;
-                }
-                completeSocialLogin(data.access_token, data.user, true, redirectTarget);
-              })
-              .catch((error) => {
-                console.error('Error during Facebook authentication:', error);
-                setSocialError('Error processing Facebook login');
-              });
-          } else {
-            console.log('User cancelled login or did not fully authorize.');
-          }
-        },
-        { scope: 'email,public_profile' }
-      );
-    } else {
-      console.error('Facebook SDK not loaded');
-      setSocialError('Facebook login is currently unavailable');
-    }
-  };
-
-  return (
-    <div className="mt-6">
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border" />
-        </div>
-        <div className="relative flex justify-center text-sm">
-          <span className="px-2 bg-surface text-muted-foreground">Or continue with</span>
-        </div>
-      </div>
-
-      {socialError && (
-        <div className="mt-4 rounded-lg bg-error/10 p-3">
-          <div className="text-sm text-error">{socialError}</div>
-        </div>
-      )}
-
-      <div className={`mt-6 grid gap-3 ${FACEBOOK_LOGIN_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        <div ref={socialRef} className="w-full" />
-
-        {FACEBOOK_LOGIN_ENABLED && (
-          <button
-            onClick={handleFacebookLogin}
-            className="w-full inline-flex justify-center py-2 px-4 border border-border rounded-lg shadow-sm bg-surface text-sm font-medium text-muted-foreground hover:bg-surface-muted"
-          >
-            <span className="sr-only">Sign in with Facebook</span>
-            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-              <path
-                fillRule="evenodd"
-                d="M20 10c0-5.523-4.477-10-10-10S0 4.477 0 10c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V10h2.54V7.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V10h2.773l-.443 2.89h-2.33v6.988C16.343 19.128 20 14.991 20 10z"
-                clipRule="evenodd"
-              />
-            </svg>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export default function Login() {
   const router = useRouter();
@@ -398,7 +233,11 @@ export default function Login() {
               </button>
             </form>
 
-            <SocialSignIn googleScriptReady={googleScriptReady} redirectTarget={redirectTarget} />
+            <SocialAuthButtons
+              mode="signin"
+              googleScriptReady={googleScriptReady}
+              redirectTarget={redirectTarget}
+            />
           </div>
         </div>
       </div>

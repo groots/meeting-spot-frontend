@@ -47,7 +47,7 @@ export default function Home() {
   const loggedIn = Boolean(user && token);
 
   const handleCreateClick = () => {
-    router.push(loggedIn ? '/create' : '/auth/login?redirect=/create');
+    router.push(loggedIn ? '/create' : '/auth/register?redirect=/create');
   };
 
   return (
