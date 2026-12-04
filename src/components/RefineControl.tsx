@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import LocationTypeSelector from '@/components/LocationTypeSelector';
@@ -155,8 +156,16 @@ export default function RefineControl({
 
           {premiumRequired && (
             <Alert variant="info" title="Travel-time fairness is a premium feature">
-              Your results were refined using distance ranking. Upgrade to rank spots by fair
-              driving time for both people.
+              <p className="mb-2">
+                Your results were refined using distance ranking. Upgrade to rank spots by fair
+                driving time for both people.
+              </p>
+              <Link
+                href="/subscription?plan=premium"
+                className="inline-flex items-center text-sm font-medium text-primary hover:underline"
+              >
+                Upgrade to Premium &rarr;
+              </Link>
             </Alert>
           )}
           {error && <p className="text-error text-sm">{error}</p>}

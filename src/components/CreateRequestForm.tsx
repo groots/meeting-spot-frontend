@@ -51,6 +51,8 @@ export const TIME_OF_DAY_OPTIONS: Array<{ value: '' | 'morning' | 'afternoon' | 
 ];
 
 export interface CreateRequestFormProps {
+  defaultContactId?: string;
+  canSaveContact?: boolean;
   onSubmit: (data: {
     address_a: string;
     location_type: string;
@@ -60,11 +62,17 @@ export interface CreateRequestFormProps {
     time_of_day: '' | 'morning' | 'afternoon' | 'evening';
     address_a_lat?: number;
     address_a_lon?: number;
+    save_contact?: boolean;
+    contact_name?: string;
   }) => Promise<void>;
 }
 
 // Multistep form component
-export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) {
+export default function CreateRequestForm({
+  defaultContactId = '',
+  canSaveContact = false,
+  onSubmit,
+}: CreateRequestFormProps) {
   // Form state
   const [address, setAddress] = useState('');
   const [addressInput, setAddressInput] = useState('');
@@ -73,6 +81,8 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
   const [timeOfDay, setTimeOfDay] = useState<'' | 'morning' | 'afternoon' | 'evening'>('');
   const [contactMethod, setContactMethod] = useState('EMAIL');
   const [contactInfo, setContactInfo] = useState('');
+  const [saveNewContact, setSaveNewContact] = useState(false);
+  const [contactName, setContactName] = useState('');
   const [selectionMode, setSelectionMode] = useState<'owner' | 'mutual'>('owner');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -145,7 +155,9 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
         selection_mode: selectionMode,
         time_of_day: timeOfDay,
         address_a_lat: coords.lat,
-        address_a_lon: coords.lon
+        address_a_lon: coords.lon,
+        save_contact: saveNewContact,
+        contact_name: contactName.trim() || undefined,
       });
     } catch (err: any) {
       setError(err?.message || 'Failed to create meeting request');
@@ -416,8 +428,14 @@ export default function CreateRequestForm({ onSubmit }: CreateRequestFormProps) 
 
             <ContactSelector
               onChange={handleContactChange}
+              onSavePreferenceChange={({ shouldSave, name }) => {
+                setSaveNewContact(shouldSave);
+                setContactName(name);
+              }}
               defaultContactType={contactMethod}
               defaultContactInfo={contactInfo}
+              defaultContactId={defaultContactId}
+              saveContact={canSaveContact}
             />
 
             <div className="flex justify-between mt-6">

@@ -1,14 +1,22 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import CreateRequestForm from '@/components/CreateRequestForm';
 import { useAuth } from '@/app/contexts/AuthContext';
 import ProtectedRoute from '@/app/components/ProtectedRoute';
 import { API_ENDPOINTS, API_HEADERS } from '@/app/config';
+import { createContact } from '@/app/api/contacts';
 
 export default function CreatePage() {
   const router = useRouter();
   const { user, token } = useAuth();
+  const [defaultContactId, setDefaultContactId] = useState('');
+
+  useEffect(() => {
+    const contactId = new URLSearchParams(window.location.search).get('contactId');
+    if (contactId) setDefaultContactId(contactId);
+  }, []);
 
   const handleSubmit = async (data: {
     address_a: string;
@@ -19,6 +27,8 @@ export default function CreatePage() {
     time_of_day: '' | 'morning' | 'afternoon' | 'evening';
     address_a_lat?: number;
     address_a_lon?: number;
+    save_contact?: boolean;
+    contact_name?: string;
   }) => {
     if (!token) {
       console.error('No token found in auth state');
@@ -91,7 +101,24 @@ export default function CreatePage() {
 
       const result = JSON.parse(responseText);
       console.log('Request succeeded:', result);
-      router.push(`/waiting/${result.request_id}`);
+
+      // Best-effort contact save when the premium organizer opted in.
+      if (data.save_contact && user?.is_premium && data.contact_info) {
+        const isEmail = data.contact_method.toLowerCase() === 'email';
+        const fallbackName = isEmail
+          ? data.contact_info.split('@')[0]
+          : data.contact_info;
+        void createContact(
+          {
+            name: data.contact_name || fallbackName,
+            email: isEmail ? data.contact_info : undefined,
+            phone: !isEmail ? data.contact_info : undefined,
+          },
+          token
+        ).catch((err) => console.error('Failed to save contact during create:', err));
+      }
+
+      router.push(`/meeting/${result.request_id}`);
     } catch (error) {
       console.error('Request error:', error);
       throw error;
@@ -101,7 +128,11 @@ export default function CreatePage() {
   return (
     <ProtectedRoute>
       <div className="container mx-auto px-4 py-8">
-        <CreateRequestForm onSubmit={handleSubmit} />
+        <CreateRequestForm
+          defaultContactId={defaultContactId}
+          canSaveContact={Boolean(user?.is_premium)}
+          onSubmit={handleSubmit}
+        />
       </div>
     </ProtectedRoute>
   );

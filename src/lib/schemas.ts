@@ -113,6 +113,10 @@ export const meetingStatusSchema = z
   .object({
     request_id: z.string().nullish(),
     status: z.string(),
+    location_type: z.string().nullish(),
+    preferred_time_of_day: z.string().nullish(),
+    selection_mode: z.string().nullish(),
+    organizer_first_name: z.string().nullish(),
     created_at: z.string().nullish(),
     expires_at: z.string().nullish(),
   })

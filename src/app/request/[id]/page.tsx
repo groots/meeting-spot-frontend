@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
+import { ShieldCheck, MapPin, Clock, Users } from 'lucide-react';
 import RespondToRequestForm from '@/components/RespondToRequestForm';
 import MeetingSpotResults from '@/components/MeetingSpotResults';
 import SchedulePicker from '@/components/SchedulePicker';
@@ -13,9 +15,15 @@ import {
   parseAvailabilityResponse,
   type MeetingResults,
   type MeetingSpot,
+  type MeetingStatus,
   type CalendarLinks,
   type AvailabilityResponse,
 } from '@/lib/schemas';
+
+const formatTimeOfDay = (value?: string | null): string | null => {
+  if (!value) return null;
+  return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+};
 
 export default function RequestPage() {
   const params = useParams();
@@ -24,6 +32,7 @@ export default function RequestPage() {
   const token = searchParams?.get('token');
 
   const [status, setStatus] = useState<string | null>(null);
+  const [statusInfo, setStatusInfo] = useState<MeetingStatus | null>(null);
   const [results, setResults] = useState<MeetingResults | null>(null);
   const [showResults, setShowResults] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -50,6 +59,7 @@ export default function RequestPage() {
         }
         const data = parseMeetingStatus(await response.json());
         setStatus(data.status);
+        setStatusInfo(data);
 
         if (data.status === 'ready' || data.status === 'completed') {
           setShowResults(true);
@@ -295,15 +305,50 @@ export default function RequestPage() {
 
   const isCompleted = status === 'completed';
   const meetingSpots = results?.suggested_options ?? [];
+  const organizerName = statusInfo?.organizer_first_name?.trim() || null;
+  const locationType = statusInfo?.location_type?.trim() || null;
+  const timeOfDayLabel = formatTimeOfDay(statusInfo?.preferred_time_of_day);
+  const selectionMode = results?.selection_mode ?? statusInfo?.selection_mode ?? null;
 
   return (
     <main className="min-h-screen bg-background py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center">
-          <h1 className="text-4xl font-bold text-foreground mb-8">
-            Meeting Request
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted-foreground mb-4">
+            <ShieldCheck className="h-3.5 w-3.5 text-success" />
+            Private by design &mdash; your exact address is never shared
+          </span>
+
+          <h1 className="text-3xl sm:text-4xl font-bold text-foreground mb-3">
+            {organizerName
+              ? `${organizerName} invited you to meet halfway`
+              : 'You\u2019re invited to meet halfway'}
           </h1>
-          <p className="text-xl text-muted-foreground mb-12">
+
+          {(locationType || timeOfDayLabel || selectionMode) && (
+            <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+              {locationType && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                  <MapPin className="h-3.5 w-3.5" />
+                  {locationType}
+                </span>
+              )}
+              {timeOfDayLabel && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-foreground">
+                  <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                  {timeOfDayLabel}
+                </span>
+              )}
+              {selectionMode && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-foreground">
+                  <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                  {selectionMode === 'mutual' ? 'Decide together' : 'Organizer picks the spot'}
+                </span>
+              )}
+            </div>
+          )}
+
+          <p className="text-lg text-muted-foreground">
             {status === 'ready' || status === 'completed'
               ? 'Here are the suggested meeting spots!'
               : status === 'expired'
@@ -312,7 +357,7 @@ export default function RequestPage() {
                   ? 'We couldn\u2019t find matching meeting spots nearby.'
                   : !token
                     ? 'This invitation link is incomplete or missing its access token.'
-                    : 'Enter your address to find a meeting spot. Your exact address is never shared with the organizer.'}
+                    : 'Enter your starting address below — no account required.'}
           </p>
         </div>
 
@@ -417,6 +462,25 @@ export default function RequestPage() {
               onSendCalendar={token ? handleSendCalendar : undefined}
               sendState={calSendState}
             />
+          </div>
+        )}
+
+        {/* Calm post-completion growth CTA for guest invitees */}
+        {isCompleted && (
+          <div className="max-w-3xl mx-auto mt-10 rounded-xl border border-border bg-surface p-6 text-center shadow-sm">
+            <h2 className="text-lg font-semibold text-foreground mb-1">
+              Want to plan your next halfway meetup?
+            </h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              Send a private link in seconds — no back-and-forth, and nobody has to share their
+              exact address.
+            </p>
+            <Link
+              href="/auth/register?redirect=/create"
+              className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover transition-colors"
+            >
+              Start a free meeting spot
+            </Link>
           </div>
         )}
       </div>

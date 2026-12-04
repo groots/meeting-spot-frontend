@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
+import ProtectedRoute from '../components/ProtectedRoute';
 import {
   getContacts,
   getContact,
@@ -40,14 +42,7 @@ const ContactsPage = () => {
     notes: ''
   });
 
-  // Check if user is authenticated, redirect to login if not
-  useEffect(() => {
-    if (!user) {
-      router.push('/auth/login');
-    }
-  }, [user, router]);
-
-  // Load user contacts
+  // Load user contacts once authenticated token is available
   useEffect(() => {
     const loadContacts = async () => {
       if (!token) return;
@@ -223,6 +218,7 @@ const ContactsPage = () => {
   }
 
   return (
+    <ProtectedRoute>
     <div className="container mx-auto px-4 py-8 max-w-6xl">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-foreground">Contacts</h1>
@@ -293,7 +289,7 @@ const ContactsPage = () => {
             </ul>
             <Button
               variant="accent"
-              onClick={() => router.push('/subscription')}
+              onClick={() => router.push('/subscription?plan=premium')}
             >
               Upgrade to Premium
             </Button>
@@ -301,7 +297,7 @@ const ContactsPage = () => {
         </div>
       )}
 
-      {displayedContacts.length === 0 ? (
+      {!premiumRequired && (displayedContacts.length === 0 ? (
         <div className="bg-surface border border-border shadow-sm rounded-xl p-6 text-center">
           <p className="text-muted-foreground">
             {activeTab === 'all'
@@ -350,6 +346,12 @@ const ContactsPage = () => {
                     <div className="text-sm text-muted-foreground">{contact.company || '—'}</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <Link
+                      href={`/create?contactId=${encodeURIComponent(contact.id)}`}
+                      className="text-accent hover:underline mr-3 font-semibold"
+                    >
+                      New Meeting
+                    </Link>
                     <button
                       onClick={() => handleViewContact(contact.id)}
                       className="text-primary hover:underline mr-3"
@@ -374,7 +376,7 @@ const ContactsPage = () => {
             </tbody>
           </table>
         </div>
-      )}
+      ))}
 
       {/* Contact Form Modal */}
       {isModalOpen && (
@@ -520,6 +522,7 @@ const ContactsPage = () => {
         </div>
       )}
     </div>
+    </ProtectedRoute>
   );
 };
 

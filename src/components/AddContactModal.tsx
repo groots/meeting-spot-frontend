@@ -8,7 +8,8 @@ import { useAuth } from '@/app/contexts/AuthContext';
 
 interface AddContactModalProps {
   meetingId: string;
-  contactEmail: string; // Email extracted from the meeting request
+  contactEmail?: string; // Email extracted from the meeting request
+  contactPhone?: string; // Phone extracted from the meeting request
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -16,14 +17,15 @@ interface AddContactModalProps {
 
 export default function AddContactModal({
   meetingId,
-  contactEmail,
+  contactEmail = '',
+  contactPhone = '',
   isOpen,
   onClose,
   onSuccess,
 }: AddContactModalProps) {
   const { token } = useAuth();
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(contactPhone);
   const [company, setCompany] = useState('');
   const [notes, setNotes] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -82,16 +84,18 @@ export default function AddContactModal({
           <h2 className="text-xl font-semibold mb-4 text-foreground">Add to Contacts</h2>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="email">Email</Label>
-              <Input
-                type="email"
-                id="email"
-                value={contactEmail}
-                disabled
-                className="mt-1"
-              />
-            </div>
+            {contactEmail && (
+              <div>
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  type="email"
+                  id="email"
+                  value={contactEmail}
+                  disabled
+                  className="mt-1"
+                />
+              </div>
+            )}
 
             <div>
               <Label htmlFor="name">Name*</Label>

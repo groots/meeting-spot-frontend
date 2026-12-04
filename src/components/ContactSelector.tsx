@@ -1,23 +1,19 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
-import { getContacts, createContact } from "@/app/api/contacts";
+import { getContacts } from "@/app/api/contacts";
 import { useAuth } from "@/app/contexts/AuthContext";
 import type { Contact } from '@/app/api/contacts';
-
-// Simple inline spinner component
-const SimpleSpinner = () => (
-  <div className="flex justify-center p-4">
-    <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div>
-  </div>
-);
 
 type ContactSelectorProps = {
   defaultContactInfo?: string;
   defaultContactType?: string;
+  defaultContactId?: string;
   onChange: (info: string, type: string) => void;
+  onSavePreferenceChange?: (pref: { shouldSave: boolean; name: string }) => void;
   error?: string;
   saveContact?: boolean;
 };
@@ -25,187 +21,237 @@ type ContactSelectorProps = {
 export default function ContactSelector({
   defaultContactInfo = '',
   defaultContactType = 'email',
+  defaultContactId = '',
   onChange,
+  onSavePreferenceChange,
   error,
   saveContact = false,
 }: ContactSelectorProps) {
   const { token, user } = useAuth();
+  const isPremium = Boolean(user?.is_premium);
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [loading, setLoading] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
-  const [useExistingContact, setUseExistingContact] = useState(false);
-  const [selectedContactId, setSelectedContactId] = useState<string>('');
-  const [contactMethod, setContactMethod] = useState(defaultContactType);
+  const [useExistingContact, setUseExistingContact] = useState(Boolean(defaultContactId));
+  const [selectedContactId, setSelectedContactId] = useState<string>(defaultContactId);
+  const [existingChannel, setExistingChannel] = useState<'email' | 'phone'>('email');
   const [contactInfo, setContactInfo] = useState(defaultContactInfo);
-  const [contactType, setContactType] = useState<"email" | "phone">(
-    (defaultContactType as "email" | "phone") === "phone" ? "phone" : "email"
+  const [contactType, setContactType] = useState<'email' | 'phone'>(
+    defaultContactType.toLowerCase() === 'phone' ? 'phone' : 'email'
   );
   const [contactName, setContactName] = useState('');
   const [shouldSaveContact, setShouldSaveContact] = useState(false);
   const [loadingContacts, setLoadingContacts] = useState(false);
 
-  // Initialize contactMethod and contactType once on component mount
+  // Sync initial default values once on mount
   useEffect(() => {
-    setContactMethod(defaultContactType);
-    setContactType((defaultContactType as "email" | "phone") === "phone" ? "phone" : "email");
-
-    // Call onChange with initial values if defaultContactInfo is provided
     if (defaultContactInfo) {
-      onChange(defaultContactInfo, defaultContactType);
+      onChange(defaultContactInfo, defaultContactType.toLowerCase() === 'phone' ? 'phone' : 'email');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Handle contact type changes
-  const handleContactTypeChange = (newType: "email" | "phone") => {
-    setContactType(newType);
-    setContactMethod(newType);
-    onChange(contactInfo, newType);
-  };
-
-  // Handle contact info changes
-  const handleContactInfoChange = (newInfo: string) => {
-    setContactInfo(newInfo);
-    onChange(newInfo, contactType);
-  };
-
-  // Initialize useExistingContact based on contacts outside the effect
+  // Only load saved contacts for premium users
   useEffect(() => {
-    // Ensure contacts is an array before using find
-    if (contacts && Array.isArray(contacts) && contacts.length > 0 && defaultContactInfo) {
-      // Find default contact after contacts are loaded
-      const foundContact = contacts.find(
-        (c) =>
-          (contactType === 'email' && c.email === defaultContactInfo) ||
-          (contactType === 'phone' && c.phone === defaultContactInfo)
-      );
-      if (foundContact) {
-        setUseExistingContact(true);
-        setSelectedContactId(foundContact.id);
-      }
-    }
-  }, [contacts, defaultContactInfo, contactType]);
-
-  useEffect(() => {
-    // Only load contacts if the user is logged in
-    if (token && user?.id) {
+    if (token && user?.id && isPremium) {
       setLoadingContacts(true);
       getContacts(token)
         .then((data) => {
-          // Always ensure contacts is set to an array
-          if (Array.isArray(data)) {
-            setContacts(data);
-          } else {
-            console.error("Contacts data is not an array:", data);
-            setContacts([]);
-          }
+          setContacts(Array.isArray(data) ? data : []);
+          setLoadingError(null);
         })
         .catch((err) => {
-          console.error("Failed to load contacts:", err);
-          setLoadingError("Failed to load contacts");
-          setContacts([]); // Ensure contacts is always an array
+          console.error('Failed to load contacts:', err);
+          setLoadingError('Failed to load saved contacts');
+          setContacts([]);
         })
         .finally(() => {
           setLoadingContacts(false);
         });
     } else {
-      // If not logged in, ensure contacts is set to empty array
       setContacts([]);
+      setUseExistingContact(false);
     }
-  }, [token, user?.id]);
+  }, [token, user?.id, isPremium]);
 
-  // Extend the Contact type to include the properties we need
-  interface EnhancedContact extends Contact {
-    type: "email" | "phone";
-  }
+  const contactsArray = useMemo(() => (Array.isArray(contacts) ? contacts : []), [contacts]);
 
-  // Safe lookup for defaultContact - ensure contacts is an array first
-  const defaultContact = useMemo(() => {
-    if (!Array.isArray(contacts) || !contacts.length || !defaultContactInfo) return undefined;
-    
-    return contacts.find((c) =>
-      (contactType === 'email' && c.email === defaultContactInfo) ||
-      (contactType === 'phone' && c.phone === defaultContactInfo)
-    );
-  }, [contacts, contactType, defaultContactInfo]);
+  // Auto-select contact when ?contactId=... or matching defaultContactInfo is provided
+  useEffect(() => {
+    if (!contactsArray.length) return;
 
-  // Ensure contacts is treated as an array for rendering
-  const contactsArray = useMemo(() => {
-    return Array.isArray(contacts) ? contacts : [];
-  }, [contacts]);
+    const byId = defaultContactId
+      ? contactsArray.find((c) => c.id === defaultContactId)
+      : undefined;
+    const byInfo =
+      !byId && defaultContactInfo
+        ? contactsArray.find(
+            (c) =>
+              (contactType === 'email' && c.email === defaultContactInfo) ||
+              (contactType === 'phone' && c.phone === defaultContactInfo)
+          )
+        : undefined;
 
-  if (loading) {
-    return <SimpleSpinner />;
-  }
+    const match = byId || byInfo;
+    if (match) {
+      const channel: 'email' | 'phone' = match.email ? 'email' : 'phone';
+      const value = channel === 'email' ? match.email || '' : match.phone || '';
+      setUseExistingContact(true);
+      setSelectedContactId(match.id);
+      setExistingChannel(channel);
+      if (value) {
+        onChange(value, channel);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contactsArray, defaultContactId]);
+
+  const selectedContact = useMemo(
+    () => contactsArray.find((c) => c.id === selectedContactId) || null,
+    [contactsArray, selectedContactId]
+  );
+
+  const handleSelectExistingContact = (contactId: string) => {
+    setSelectedContactId(contactId);
+    const contact = contactsArray.find((c) => c.id === contactId);
+    if (!contact) return;
+    const channel: 'email' | 'phone' = contact.email ? 'email' : 'phone';
+    const value = channel === 'email' ? contact.email || '' : contact.phone || '';
+    setExistingChannel(channel);
+    onChange(value, channel);
+  };
+
+  const handleExistingChannelChange = (channel: 'email' | 'phone') => {
+    if (!selectedContact) return;
+    const value = channel === 'email' ? selectedContact.email || '' : selectedContact.phone || '';
+    setExistingChannel(channel);
+    onChange(value, channel);
+  };
+
+  const handleContactTypeChange = (newType: 'email' | 'phone') => {
+    setContactType(newType);
+    onChange(contactInfo, newType);
+  };
+
+  const handleContactInfoChange = (newInfo: string) => {
+    setContactInfo(newInfo);
+    onChange(newInfo, contactType);
+  };
+
+  const handleToggleSave = (checked: boolean) => {
+    setShouldSaveContact(checked);
+    onSavePreferenceChange?.({ shouldSave: checked, name: contactName });
+  };
+
+  const handleContactNameChange = (name: string) => {
+    setContactName(name);
+    onSavePreferenceChange?.({ shouldSave: shouldSaveContact, name });
+  };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <div className="flex gap-4">
-            <div className="flex items-center space-x-2">
-              <input
-                type="radio"
-                id="existing"
-                name="contactMode"
-                value="existing"
-                checked={useExistingContact}
-                onChange={() => setUseExistingContact(true)}
-                className="border-border text-primary focus:ring-ring"
-              />
-              <Label htmlFor="existing" className="font-medium cursor-pointer">
-                Use existing contact
-              </Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <input
-                type="radio"
-                id="new"
-                name="contactMode"
-                value="new"
-                checked={!useExistingContact}
-                onChange={() => setUseExistingContact(false)}
-                className="border-border text-primary focus:ring-ring"
-              />
-              <Label htmlFor="new" className="font-medium cursor-pointer">
-                Enter new contact
-              </Label>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {useExistingContact ? (
-        <div>
-          {contactsArray.length > 0 ? (
-            <select
-              onChange={(e) => {
-                const contactId = e.target.value;
-                if (!contactId) return;
-                
-                // Find the selected contact safely
-                const contact = contactsArray.find((c) => c.id === contactId);
-                if (contact) {
-                  const contactValue = contact.email || contact.phone || "";
-                  const contactType = contact.email ? "email" : "phone";
-                  onChange(contactValue, contactType);
-                  setSelectedContactId(contactId);
+      {isPremium ? (
+        <div className="flex items-center gap-4">
+          <div className="flex items-center space-x-2">
+            <input
+              type="radio"
+              id="existing"
+              name="contactMode"
+              value="existing"
+              checked={useExistingContact}
+              onChange={() => {
+                setUseExistingContact(true);
+                if (selectedContact) {
+                  const val =
+                    existingChannel === 'email'
+                      ? selectedContact.email || selectedContact.phone || ''
+                      : selectedContact.phone || selectedContact.email || '';
+                  onChange(val, existingChannel);
                 }
               }}
-              value={selectedContactId || ""}
-              className="w-full rounded-lg border border-border bg-surface p-2 text-sm text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring transition-colors"
-            >
-              <option value="" disabled>Select a contact</option>
-              {contactsArray.map((contact) => {
-                // Determine contact type based on whether email or phone is present
-                const contactType = contact.email ? "email" : "phone";
-                return (
-                  <option key={contact.id} value={contact.id}>
-                    {contact.name || (contactType === "email" ? contact.email : contact.phone)}
-                    {contactType === "email" ? " (Email)" : " (Phone)"}
-                  </option>
-                );
-              })}
-            </select>
+              className="border-border text-primary focus:ring-ring"
+            />
+            <Label htmlFor="existing" className="font-medium cursor-pointer">
+              Use saved contact
+            </Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <input
+              type="radio"
+              id="new"
+              name="contactMode"
+              value="new"
+              checked={!useExistingContact}
+              onChange={() => {
+                setUseExistingContact(false);
+                onChange(contactInfo, contactType);
+              }}
+              className="border-border text-primary focus:ring-ring"
+            />
+            <Label htmlFor="new" className="font-medium cursor-pointer">
+              Enter new guest
+            </Label>
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Want to save and reuse contacts across meetings?{' '}
+          <Link href="/subscription?plan=premium" className="text-primary font-medium hover:underline">
+            Upgrade to Premium &rarr;
+          </Link>
+        </p>
+      )}
+
+      {isPremium && useExistingContact ? (
+        <div className="space-y-3">
+          {contactsArray.length > 0 ? (
+            <>
+              <select
+                onChange={(e) => handleSelectExistingContact(e.target.value)}
+                value={selectedContactId || ''}
+                className="w-full rounded-lg border border-border bg-surface p-2 text-sm text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring transition-colors"
+              >
+                <option value="" disabled>
+                  Select a saved contact
+                </option>
+                {contactsArray.map((contact) => {
+                  const channels = [contact.email ? 'Email' : null, contact.phone ? 'Phone' : null]
+                    .filter(Boolean)
+                    .join(' / ');
+                  return (
+                    <option key={contact.id} value={contact.id}>
+                      {contact.name || contact.email || contact.phone}
+                      {channels ? ` (${channels})` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+
+              {selectedContact && selectedContact.email && selectedContact.phone && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-muted p-3 text-sm">
+                  <span className="font-medium text-foreground">Send invite via:</span>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="existingChannel"
+                      checked={existingChannel === 'email'}
+                      onChange={() => handleExistingChannelChange('email')}
+                      className="border-border text-primary focus:ring-ring"
+                    />
+                    <span>Email ({selectedContact.email})</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="existingChannel"
+                      checked={existingChannel === 'phone'}
+                      onChange={() => handleExistingChannelChange('phone')}
+                      className="border-border text-primary focus:ring-ring"
+                    />
+                    <span>SMS ({selectedContact.phone})</span>
+                  </label>
+                </div>
+              )}
+            </>
           ) : (
             <div className="text-sm text-muted-foreground p-3 bg-surface-muted border border-border rounded-lg">
               {loadingContacts ? (
@@ -215,13 +261,14 @@ export default function ContactSelector({
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-2 space-y-2">
-                  <span>You don't have any saved contacts yet.</span>
+                  <span>You don&apos;t have any saved contacts yet.</span>
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setUseExistingContact(false)}
                   >
-                    Enter a new contact instead
+                    Enter a new guest instead
                   </Button>
                 </div>
               )}
@@ -233,64 +280,68 @@ export default function ContactSelector({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex-1 space-y-1">
               <Label htmlFor="contactType" className="text-sm">
-                Contact Type
+                Invite Method
               </Label>
               <select
                 id="contactType"
                 value={contactType}
-                onChange={(e) => {
-                  handleContactTypeChange(e.target.value as "email" | "phone");
-                }}
+                onChange={(e) => handleContactTypeChange(e.target.value as 'email' | 'phone')}
                 className="w-full rounded-lg border border-border bg-surface p-2 text-sm text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring transition-colors"
               >
                 <option value="email">Email</option>
-                <option value="phone">Phone</option>
+                <option value="phone">Phone (SMS)</option>
               </select>
             </div>
 
             <div className="flex-1 space-y-1">
               <Label htmlFor="contactInfo" className="text-sm">
-                {contactType === "email" ? "Email Address" : "Phone Number"}
+                {contactType === 'email' ? 'Guest Email Address' : 'Guest Phone Number'}
               </Label>
               <Input
                 id="contactInfo"
-                type={contactType === "email" ? "email" : "tel"}
+                type={contactType === 'email' ? 'email' : 'tel'}
                 placeholder={
-                  contactType === "email" ? "email@example.com" : "+1 (555) 555-5555"
+                  contactType === 'email' ? 'guest@example.com' : '+1 (555) 555-5555'
                 }
                 value={contactInfo}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                  handleContactInfoChange(e.target.value);
-                }}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  handleContactInfoChange(e.target.value)
+                }
               />
             </div>
           </div>
 
-          <div className="space-y-1">
-            <Label htmlFor="contactName" className="text-sm">
-              Contact Name (Optional)
-            </Label>
-            <Input
-              id="contactName"
-              type="text"
-              placeholder="John Doe"
-              value={contactName}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setContactName(e.target.value)}
-            />
-          </div>
+          {saveContact && isPremium && (
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center">
+                <input
+                  type="checkbox"
+                  id="saveContact"
+                  checked={shouldSaveContact}
+                  onChange={(e) => handleToggleSave(e.target.checked)}
+                  className="border-border text-primary focus:ring-ring mr-2"
+                />
+                <Label htmlFor="saveContact" className="text-sm cursor-pointer">
+                  Save this guest to my contacts for future meetings
+                </Label>
+              </div>
 
-          {saveContact && (
-            <div className="flex items-center mt-3">
-              <input
-                type="checkbox"
-                id="saveContact"
-                checked={shouldSaveContact}
-                onChange={(e) => setShouldSaveContact(e.target.checked)}
-                className="border-border text-primary focus:ring-ring mr-2"
-              />
-              <Label htmlFor="saveContact" className="text-sm cursor-pointer">
-                Save this contact for future use
-              </Label>
+              {shouldSaveContact && (
+                <div className="space-y-1">
+                  <Label htmlFor="contactName" className="text-sm">
+                    Contact Name
+                  </Label>
+                  <Input
+                    id="contactName"
+                    type="text"
+                    placeholder="Alex Rivera"
+                    value={contactName}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      handleContactNameChange(e.target.value)
+                    }
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

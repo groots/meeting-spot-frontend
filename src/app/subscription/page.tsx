@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
+import ProtectedRoute from '../components/ProtectedRoute';
 import {
   DEFAULT_PLANS,
   getPlans,
@@ -22,8 +23,7 @@ const STRIPE_PRICE_IDS: Record<string, string> = {
 
 // Separate component that uses useSearchParams to resolve Next.js warnings
 function SubscriptionContent() {
-  const { token, user, loading: authLoading } = useAuth();
-  const router = useRouter();
+  const { token } = useAuth();
   const searchParams = useSearchParams();
   const [plans, setPlans] = useState<Plan[]>(DEFAULT_PLANS);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
@@ -73,15 +73,6 @@ function SubscriptionContent() {
       setError('Payment was canceled. Your subscription has not been activated.');
     }
   }, [searchParams, token]);
-
-  // Check if user is authenticated, redirect to login if not (after auth finishes loading)
-  useEffect(() => {
-    if (!authLoading && !user) {
-      const planParam = searchParams?.get('plan');
-      const target = planParam ? `/subscription?plan=${encodeURIComponent(planParam)}` : '/subscription';
-      router.push(`/auth/login?redirect=${encodeURIComponent(target)}`);
-    }
-  }, [authLoading, user, router, searchParams]);
 
   // Load user subscriptions
   useEffect(() => {
@@ -367,12 +358,14 @@ function SubscriptionContent() {
 // Main component with Suspense boundary
 export default function SubscriptionPage() {
   return (
-    <Suspense fallback={
-      <div className="flex justify-center items-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-2 border-primary border-t-transparent"></div>
-      </div>
-    }>
-      <SubscriptionContent />
-    </Suspense>
+    <ProtectedRoute>
+      <Suspense fallback={
+        <div className="flex justify-center items-center min-h-screen">
+          <div className="animate-spin rounded-full h-12 w-12 border-2 border-primary border-t-transparent"></div>
+        </div>
+      }>
+        <SubscriptionContent />
+      </Suspense>
+    </ProtectedRoute>
   );
 }

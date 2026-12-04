@@ -20,6 +20,8 @@ export const API_ENDPOINTS = {
   meetingRequestStatus: (id: string) => `${API_BASE_URL}/v1/meeting-requests/${id}/status`,
   meetingRequestRespond: (id: string) => `${API_BASE_URL}/v1/meeting-requests/${id}/respond`,
   meetingRequestResults: (id: string) => `${API_BASE_URL}/v1/meeting-requests/${id}/results`,
+  meetingRequestInviteLink: (id: string) =>
+    `${API_BASE_URL}/v1/meeting-requests/${id}/invite-link`,
   meetingRequestResendInvitation: (id: string) =>
     `${API_BASE_URL}/v1/meeting-requests/${id}/resend-invitation`,
   meetingRequestChoose: (id: string) => `${API_BASE_URL}/v1/meeting-requests/${id}/choose`,
