@@ -167,6 +167,28 @@ export default function Home() {
           </div>
         </section>
 
+        {/* 60-Second Walkthrough Video */}
+        <section id="walkthrough" className="pb-16 md:pb-24">
+          <div className="max-w-4xl mx-auto px-6">
+            <div className="rounded-2xl border border-border bg-surface p-2 sm:p-3 shadow-xl">
+              <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface-muted">
+                <iframe
+                  className="absolute inset-0 h-full w-full"
+                  src="https://www.youtube-nocookie.com/embed/G1phgjcgyok?rel=0&modestbranding=1"
+                  title="Find a Meeting Spot — 60-second walkthrough"
+                  loading="lazy"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allowFullScreen
+                />
+              </div>
+            </div>
+            <p className="mt-4 text-center text-sm text-muted-foreground">
+              Watch the 60-second walkthrough &mdash; private invite links, hidden addresses, and fair midpoints.
+            </p>
+          </div>
+        </section>
+
         {/* Features */}
         <section className="bg-surface-muted py-20">
           <div className="max-w-7xl mx-auto px-6">
